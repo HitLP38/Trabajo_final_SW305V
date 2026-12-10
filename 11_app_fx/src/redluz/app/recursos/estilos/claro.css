@@ -1,0 +1,12 @@
+
+.root { -fx-base: #eef5fc; -fx-background: #f0f5fa; -fx-control-inner-background: #fff; -fx-text-base-color: #18304a; -fx-accent: #006b7c; }
+.panel, .barra, .estado, .split-pane { -fx-background-color: #edf4fa; }
+.split-pane-divider { -fx-background-color: #b9cbdc; }
+.label, .titulo, .marca, .estado { -fx-text-fill: #16324e; }
+.button, .toggle-button, .combo-box, .menu-button { -fx-background-color: #dce9f3; -fx-text-fill: #142c44; }
+.button.principal, .toggle-button:selected { -fx-background-color: #176677; -fx-text-fill: white; }
+.text-area, .text-field, .list-view { -fx-control-inner-background: #fff; -fx-text-fill: #16324e; }
+.list-cell { -fx-text-fill: #16324e; }
+.list-cell:filled:selected { -fx-background-color: #b7dfe9; -fx-text-fill: #142c44; }
+.tarjeta { -fx-border-color: #8fb2c7; }
+.campos-operacion .text-field { -fx-prompt-text-fill: #516681; }

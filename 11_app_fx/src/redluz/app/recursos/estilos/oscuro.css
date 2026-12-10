@@ -1,0 +1,15 @@
+.root{-fx-font-family:"Segoe UI";-fx-font-size:13px;-fx-base:#202d42;-fx-background:#101a29;-fx-control-inner-background:#131f31;-fx-accent:#39bac6;-fx-focus-color:#62d8da;-fx-text-background-color:#e5eefb}
+.label{-fx-text-fill:#d5e3f6}
+.marca{-fx-font-size:22px;-fx-font-weight:bold;-fx-text-fill:#7de1e4}
+.titulo{-fx-font-size:15px;-fx-font-weight:bold}
+.barra,.estado{-fx-padding:12 18;-fx-background-color:#17243a;-fx-alignment:center-left}
+.panel{-fx-padding:12;-fx-background-color:#18253a}
+.principal{-fx-background-color:#237882;-fx-font-weight:bold}
+.text-area{-fx-font-family:Consolas}
+.split-pane{-fx-padding:4;-fx-background-color:#101a29}
+
+.paso-mensaje{-fx-font-size:15px;-fx-text-fill:#7de1e4}
+.text-area{-fx-highlight-fill:#7856a1;-fx-highlight-text-fill:#fff}
+.campos-operacion .text-field{-fx-prompt-text-fill:#a8bad0}
+
+.tarjeta { -fx-border-color: #3c627a; -fx-border-radius: 6; -fx-background-radius: 6; -fx-effect: dropshadow(gaussian,#0009,16,0,0,5); }

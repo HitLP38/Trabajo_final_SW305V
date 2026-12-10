@@ -1,6 +1,7 @@
 out/
+build/
+dist/
 *.class
-__pycache__/
 Thumbs.db
 desktop.ini
 .vscode/
