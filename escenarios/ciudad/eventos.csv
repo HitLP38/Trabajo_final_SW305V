@@ -1,0 +1,19 @@
+evento,a,b,km,nota
+AFECTADOS,,,,Estado inicial
+CORTAR,P1409,P1309,,Corte programado 1
+AFECTADOS,,,,
+CORTAR,S_O,P0210,,Corte programado 2
+AFECTADOS,,,,
+CORTAR,P1402,P1302,,Corte programado 3
+AFECTADOS,,,,
+CORTAR,P0402,P0502,,Corte programado 4
+AFECTADOS,,,,
+LUZ,C0604,,,
+RUTA,C0604,,,
+CONECTAR,P1409,P1309,0.098,Reposición 1
+CONECTAR,S_O,P0210,0.1,Reposición 2
+CONECTAR,P1402,P1302,0.098,Reposición 3
+CONECTAR,P0402,P0502,0.098,Reposición 4
+AFECTADOS,,,,Todo repuesto
+RUTA,C0604,,,
+ZONA,C0000,C1713,,

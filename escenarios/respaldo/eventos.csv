@@ -1,0 +1,13 @@
+evento,a,b,km,nota
+AFECTADOS,,,,Estado inicial: todo con luz
+CORTAR,P11,P12,,Falla en el alimentador 1
+AFECTADOS,,,,Quedan sin luz C12 C13 C14
+CONECTAR,P14,P23,0.359,Respaldo: se cierra el tramo P14-P23 hacia S2
+RUTA,C13,,,Ahora C13 se alimenta desde S2
+AFECTADOS,,,,Todos recuperan la luz
+CONECTAR,P13,P33,0.47,Segundo respaldo hacia S3: cerraría un anillo
+CONECTAR,P11,P12,0.228,Reparar sin abrir el respaldo: también cerraría un anillo
+CORTAR,P14,P23,,Se abre el respaldo
+CONECTAR,P11,P12,0.228,Se repara la falla
+ZONA,C11,C13,,C11 y C13 vuelven a la zona de S1
+ZONA,C13,C21,,C21 sigue en la zona de S2

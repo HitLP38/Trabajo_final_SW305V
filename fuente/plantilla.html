@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedLuz v2 · Mapa de la red con Link-Cut Tree</title>
+<style>
+:root{
+  --fondo:#0b1220; --panel:#111a2e; --panel2:#16213a; --borde:#24324f; --texto:#e6ecf7; --suave:#93a3c0;
+  --acento:#f6c945; --ok:#34d399; --mal:#f87171; --info:#60a5fa; --traza:#e879f9;
+  --mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var(--texto);font-family:var(--sans);font-size:14px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+#app{display:grid;grid-template-rows:auto 1fr auto;height:100vh;width:100vw}
+
+/* ---------- Header ---------- */
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:linear-gradient(90deg,#101a33,#0e1628);border-bottom:1px solid var(--borde)}
+.logo{display:flex;align-items:center;gap:10px;min-width:0}
+.logo b{font-size:18px;letter-spacing:.3px}
+.logo .rayo{width:30px;height:30px;border-radius:8px;background:var(--acento);color:#1b1500;display:grid;place-items:center;font-weight:900;font-size:18px}
+.logo small{color:var(--suave);display:block;font-size:12px}
+.esp{flex:1}
+.ctl{display:flex;align-items:center;gap:6px;color:var(--suave);font-size:12px}
+select,input[type=text],input[type=number]{background:var(--panel2);border:1px solid var(--borde);border-radius:7px;padding:6px 8px;color:var(--texto)}
+header select{min-width:310px}
+.btn{background:var(--panel2);border:1px solid var(--borde);border-radius:7px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#3a4f7a;background:#1b2848}
+.btn.pri{background:var(--acento);color:#1b1500;border-color:var(--acento);font-weight:700}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.mal{border-color:#7f2b2b;background:#2a1418}
+.btn.chico{padding:3px 8px;font-size:12px}
+#btnMenu{font-size:20px;line-height:1;padding:6px 12px}
+#btnMenu[aria-expanded=true]{background:var(--acento);color:#1b1500}
+
+/* ---------- Zona central ---------- */
+main{display:grid;grid-template-columns:1fr 0px;min-height:0;transition:grid-template-columns .18s}
+main.menuAbierto{grid-template-columns:1fr 360px}
+#centro{display:flex;flex-direction:column;min-height:0;min-width:0;padding:8px;gap:8px}
+.panel{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--borde);border-radius:10px;min-height:0;overflow:hidden;transition:flex .18s}
+.panel>.cab{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--borde);background:var(--panel2);min-height:38px}
+.panel>.cab h2{margin:0;white-space:nowrap;font-size:13px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#c8d3ea}
+.panel>.cuerpo{flex:1;min-height:0;position:relative}
+.panel.colapsado{flex:0 0 38px!important}
+.panel.colapsado>.cuerpo{display:none}
+.panel.oculto{display:none}
+#pMapa{flex:1 1 60%}
+#pMotor{flex:1 1 40%}
+.ico{background:none;border:1px solid transparent;color:var(--suave);border-radius:6px;width:26px;height:26px;cursor:pointer}
+.ico:hover{border-color:var(--borde);color:var(--texto)}
+.chk{display:flex;align-items:center;gap:4px;color:var(--suave);font-size:12px;cursor:pointer}
+
+/* mapa */
+#lienzo{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block}
+#lienzo.arrastrando{cursor:grabbing}
+#lienzo.colocando{cursor:crosshair}
+#tarjeta{position:absolute;left:12px;bottom:12px;max-width:340px;background:rgba(17,26,46,.96);border:1px solid var(--borde);border-radius:10px;padding:10px 12px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#tarjeta .t{font-weight:700;margin-bottom:4px}
+#tarjeta .s{color:var(--suave);font-size:12px;margin-bottom:8px}
+#tarjeta .b{display:flex;gap:6px;flex-wrap:wrap}
+#aviso{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--acento);color:#1b1500;padding:6px 12px;border-radius:8px;font-weight:700;display:none}
+#resultadoFlotante{position:absolute;right:12px;bottom:12px;max-width:420px;padding:10px 14px;border-radius:10px;background:rgba(17,26,46,.96);border:1px solid var(--borde);display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#resultadoFlotante .op{color:var(--suave);font-size:12px}
+#resultadoFlotante .r{font-size:17px;font-weight:800;margin-top:2px}
+.ok{color:var(--ok)} .mal{color:var(--mal)} .info{color:var(--info)}
+
+/* motor */
+#motorCuerpo{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:100%}
+#codigo{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--borde)}
+.pestanas{display:flex;gap:2px;padding:4px 6px 0;background:#0d1528}
+.pestanas button{background:none;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;padding:4px 10px;color:var(--suave);cursor:pointer;font-family:var(--mono);font-size:12px}
+.pestanas button.activa{background:#0a101e;color:var(--texto);border-color:var(--borde)}
+#fuente{flex:1;overflow:auto;background:#0a101e;font-family:var(--mono);font-size:12px;line-height:1.5;padding:6px 0;margin:0}
+#fuente .l{display:flex;white-space:pre;padding-right:10px}
+#fuente .n{width:42px;flex:none;text-align:right;padding-right:10px;color:#41506e;user-select:none}
+#fuente .l.act{background:rgba(232,121,249,.20);box-shadow:inset 3px 0 0 var(--traza)}
+#fuente .l.act .n{color:var(--traza)}
+.k{color:#7cc4ff}.c{color:#5d7392;font-style:italic}.st{color:#a5e3a0}.m{color:#ffd479}
+#derecha{display:grid;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr);min-height:0}
+#splayCaja{position:relative;border-bottom:1px solid var(--borde);min-height:0}
+#splay{position:absolute;inset:0;width:100%;height:100%}
+#pasos{overflow:auto;margin:0;padding:4px 0;list-style:none;font-size:12px}
+#pasos li{padding:3px 10px 3px 8px;border-left:3px solid transparent;cursor:pointer;display:flex;gap:8px}
+#pasos li span.i{color:#55688c;width:30px;flex:none;text-align:right;font-family:var(--mono)}
+#pasos li.act{background:rgba(232,121,249,.16);border-left-color:var(--traza)}
+#pasos li:hover{background:#18233f}
+.reproductor{display:flex;align-items:center;gap:4px}
+#contador{font-family:var(--mono);font-size:12px;color:var(--suave);min-width:92px;text-align:center}
+#tituloOp{color:var(--acento);font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32%}
+
+/* ---------- Menú hamburguesa ---------- */
+aside{background:var(--panel);border-left:1px solid var(--borde);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+aside .menuCab{padding:10px 14px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:8px}
+aside .menuCab b{flex:1}
+#menuCuerpo{overflow:auto;flex:1;padding:6px 10px 14px;min-width:340px}
+details{border:1px solid var(--borde);border-radius:9px;margin:7px 0;background:var(--panel2)}
+details>summary{cursor:pointer;padding:9px 12px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary .num{background:#24324f;color:var(--acento);border-radius:6px;font-size:11px;padding:1px 6px;font-family:var(--mono)}
+details[open]>summary{border-bottom:1px solid var(--borde);color:var(--acento)}
+details .sec{padding:10px 12px;display:grid;gap:8px}
+details .fila{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:8px}
+details label{color:var(--suave);font-size:12px}
+details input,details select{width:100%}
+details p{margin:0;color:var(--suave);font-size:12px;line-height:1.45}
+.botones{display:flex;gap:6px;flex-wrap:wrap}
+#tablaEventos{width:100%;border-collapse:collapse;font-size:12px}
+#tablaEventos td{padding:4px 5px;border-bottom:1px solid #1f2b45;vertical-align:top}
+#tablaEventos tr.hecho td{color:#9fb0cf}
+#tablaEventos tr.sig td{background:rgba(246,201,69,.12)}
+#tablaEventos td.res{font-weight:600}
+#cajaEventos{max-height:260px;overflow:auto;border:1px solid var(--borde);border-radius:7px}
+#bitacora{list-style:none;margin:0;padding:0;font-size:12px;max-height:220px;overflow:auto}
+#bitacora li{padding:5px 2px;border-bottom:1px solid #1f2b45}
+#bitacora li .op{color:var(--suave)}
+kbd{background:#24324f;border-radius:4px;padding:0 5px;font-family:var(--mono);font-size:11px}
+
+/* ---------- Franja inferior ---------- */
+footer{display:flex;align-items:center;gap:16px;padding:5px 14px;border-top:1px solid var(--borde);background:#0d1528;font-size:12px;color:var(--suave);flex-wrap:wrap}
+.ley{display:flex;align-items:center;gap:5px}
+.sw{width:12px;height:12px;border-radius:50%;display:inline-block}
+.sq{border-radius:3px}
+.ln{width:18px;height:0;border-top:3px solid;display:inline-block}
+#stats{margin-left:auto;font-family:var(--mono)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+@media (max-width:1100px){.logo small{display:none} #tituloOp{display:none} header select{min-width:220px} main.menuAbierto{grid-template-columns:1fr 330px} #menuCuerpo{min-width:310px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">
+      <div class="rayo" aria-hidden="true">⚡</div>
+      <div><b>RedLuz v2</b><small>Red eléctrica dinámica · Link-Cut Tree · Grupo 5 SW305</small></div>
+    </div>
+    <div class="ctl"><label for="selEscenario">Escenario</label><select id="selEscenario"></select></div>
+    <button class="btn" id="btnReiniciar" title="Vuelve a cargar el escenario desde sus CSV">↺ Reiniciar</button>
+    <button class="btn" id="btnAjustar" title="Ajustar el mapa (tecla 0)">⤢ Ajustar</button>
+    <div class="esp"></div>
+    <button class="btn" id="btnMenu" aria-expanded="true" aria-controls="menu" title="Menú de operaciones">☰</button>
+  </header>
+
+  <main id="main" class="menuAbierto">
+    <div id="centro">
+      <section class="panel" id="pMapa" aria-label="Mapa de la red">
+        <div class="cab">
+          <h2>Mapa de la red</h2>
+          <span id="nombreEsc" style="color:var(--suave);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span>
+          <div class="esp"></div>
+          <label class="chk"><input type="checkbox" id="chkKm" checked> km</label>
+          <label class="chk"><input type="checkbox" id="chkIds" checked> nombres</label>
+          <button class="ico" data-colapsar="pMapa" title="Colapsar">–</button>
+          <button class="ico" data-maximizar="pMapa" title="Maximizar (Esc restaura)">⤢</button>
+        </div>
+        <div class="cuerpo" id="mapaCuerpo">
+          <canvas id="lienzo" aria-label="Mapa interactivo: arrastre para mover, rueda para zoom, clic para seleccionar"></canvas>
+          <div id="aviso"></div>
+          <div id="resultadoFlotante" role="status" aria-live="polite"><div class="op"></div><div class="r"></div></div>
+          <div id="tarjeta"><div class="t"></div><div class="s"></div><div class="b"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="pMotor" aria-label="Motor por dentro">
+        <div class="cab">
+          <h2>Motor por dentro</h2>
+          <span id="tituloOp">Haga una operación para ver el Link-Cut Tree trabajando</span>
+          <div class="esp"></div>
+          <div class="reproductor">
+            <button class="ico" id="pPrimero" title="Primer paso">⏮</button>
+            <button class="ico" id="pAnterior" title="Paso anterior (←)">◀</button>
+            <button class="ico" id="pPlay" title="Reproducir / pausar (espacio)">▶</button>
+            <button class="ico" id="pSiguiente" title="Paso siguiente (→)">▶|</button>
+            <button class="ico" id="pUltimo" title="Último paso">⏭</button>
+            <span id="contador">0 / 0</span>
+            <select id="selVel" title="Velocidad">
+              <option value="900">lento</option><option value="420" selected>normal</option><option value="150">rápido</option>
+            </select>
+          </div>
+          <label class="chk" title="Si está apagado, las operaciones no guardan pasos (más rápido)"><input type="checkbox" id="chkTraza" checked> pasos</label>
+          <label class="chk" title="Reproduce los pasos solos después de cada operación"><input type="checkbox" id="chkAnimar" checked> animar</label>
+          <button class="ico" data-colapsar="pMotor" title="Colapsar">–</button>
+          <button class="ico" data-maximizar="pMotor" title="Maximizar (Esc restaura)">⤢</button>
+        </div>
+        <div class="cuerpo">
+          <div id="motorCuerpo">
+            <div id="codigo">
+              <div class="pestanas" role="tablist">
+                <button data-archivo="RedElectrica" class="activa">RedElectrica.java</button>
+                <button data-archivo="LinkCutTree">LinkCutTree.java</button>
+                <button data-archivo="Nodo">Nodo.java</button>
+              </div>
+              <pre id="fuente" aria-label="Código Java del motor"></pre>
+            </div>
+            <div id="derecha">
+              <div id="splayCaja"><canvas id="splay" aria-label="Árbol splay del paso actual"></canvas></div>
+              <ol id="pasos" aria-label="Pasos del motor"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside id="menu" aria-label="Operaciones">
+      <div class="menuCab"><b>Operaciones</b><span style="color:var(--suave);font-size:12px">clic en el mapa = elegir nodo</span></div>
+      <div id="menuCuerpo">
+
+        <details data-sec="eventos" open>
+          <summary><span class="num">9</span> Eventos del escenario (CSV)</summary>
+          <div class="sec">
+            <p id="notaEsc"></p>
+            <div class="botones">
+              <button class="btn pri" id="evSiguiente">▶ Siguiente evento <kbd>E</kbd></button>
+              <button class="btn" id="evTodos">⏭ Todos</button>
+              <button class="btn" id="evReiniciar">↺ Desde el inicio</button>
+            </div>
+            <div id="cajaEventos"><table id="tablaEventos"></table></div>
+          </div>
+        </details>
+
+        <details data-sec="conectar">
+          <summary><span class="num">4</span> Conectar tramo</summary>
+          <div class="sec">
+            <div class="fila"><label for="conA">Origen</label><input type="text" id="conA" data-slot="A" list="listaNodos" placeholder="clic en un nodo"></div>
+            <div class="fila"><label for="conB">Destino</label><input type="text" id="conB" data-slot="B" list="listaNodos" placeholder="clic en otro nodo"></div>
+            <div class="fila"><label for="conKm">km</label><input type="number" id="conKm" step="0.001" min="0" placeholder="vacío = se calcula si hay coordenadas"></div>
+            <div class="botones"><button class="btn pri" id="btnConectar">Conectar</button></div>
+            <p>Se rechaza si cerraría un anillo: la red es radial. Los tramos punteados del mapa son tramos abiertos: haga clic en uno para cerrarlo.</p>
+          </div>
+        </details>
+
+        <details data-sec="cortar">
+          <summary><span class="num">5</span> Cortar tramo</summary>
+          <div class="sec">
+            <div class="fila"><label for="corA">Origen</label><input type="text" id="corA" data-slot="A" list="listaNodos" placeholder="clic en un nodo o en el tramo"></div>
+            <div class="fila"><label for="corB">Destino</label><input type="text" id="corB" data-slot="B" list="listaNodos"></div>
+            <div class="botones"><button class="btn pri" id="btnCortar">Cortar</button></div>
+          </div>
+        </details>
+
+        <details data-sec="luz">
+          <summary><span class="num">6–7</span> ¿Tiene luz? y ruta</summary>
+          <div class="sec">
+            <div class="fila"><label for="luzId">Cliente</label><input type="text" id="luzId" data-slot="U" list="listaNodos" placeholder="clic en un cliente"></div>
+            <div class="botones"><button class="btn pri" id="btnLuz">¿Tiene luz?</button><button class="btn pri" id="btnRuta">Ruta de alimentación</button></div>
+            <p>La ruta sale de los agregados del splay: suma de km, número de tramos y la subestación del camino.</p>
+          </div>
+        </details>
+
+        <details data-sec="zona">
+          <summary><span class="num">8</span> ¿Misma zona? y afectados</summary>
+          <div class="sec">
+            <div class="fila"><label for="zonA">Nodo A</label><input type="text" id="zonA" data-slot="A" list="listaNodos"></div>
+            <div class="fila"><label for="zonB">Nodo B</label><input type="text" id="zonB" data-slot="B" list="listaNodos"></div>
+            <div class="botones"><button class="btn pri" id="btnZona">¿Misma zona?</button><button class="btn" id="btnAfectados">Clientes sin luz (AFECTADOS)</button></div>
+          </div>
+        </details>
+
+        <details data-sec="nodo">
+          <summary><span class="num">2</span> Agregar nodo</summary>
+          <div class="sec">
+            <div class="fila"><label for="nodId">Id</label><input type="text" id="nodId" placeholder="ej. C99 (sin espacios)"></div>
+            <div class="fila"><label for="nodTipo">Tipo</label><select id="nodTipo"><option>CLIENTE</option><option>POSTE</option><option>SUBESTACION</option></select></div>
+            <div class="botones"><button class="btn pri" id="btnNodo">Agregar y ubicar en el mapa</button></div>
+            <p>Después de agregarlo, haga clic en el mapa donde va el nodo. Luego conéctelo con la opción 4.</p>
+          </div>
+        </details>
+
+        <details data-sec="csv">
+          <summary><span class="num">1</span> Cargar mis CSV</summary>
+          <div class="sec">
+            <div class="fila"><label for="fNodos">nodos.csv</label><input type="file" id="fNodos" accept=".csv,.txt"></div>
+            <div class="fila"><label for="fTramos">tramos.csv</label><input type="file" id="fTramos" accept=".csv,.txt"></div>
+            <div class="fila"><label for="fEventos">eventos.csv</label><input type="file" id="fEventos" accept=".csv,.txt"></div>
+            <div class="botones"><button class="btn pri" id="btnCargar">Cargar</button></div>
+            <p>Mismo formato que la v1 en Java: <code>id,tipo[,latitud,longitud]</code>, <code>origen,destino,km</code> y <code>evento,a,b,km[,nota]</code>. Si no hay coordenadas, el mapa se dibuja como árbol.</p>
+          </div>
+        </details>
+
+        <details data-sec="bitacora" open>
+          <summary><span class="num">3</span> Bitácora de resultados</summary>
+          <div class="sec"><ul id="bitacora"></ul></div>
+        </details>
+
+        <details data-sec="ayuda">
+          <summary><span class="num">?</span> Ayuda rápida</summary>
+          <div class="sec">
+            <p><b>Mapa:</b> arrastre para mover, rueda para zoom, <kbd>0</kbd> ajusta, <kbd>+</kbd>/<kbd>-</kbd> zoom. Clic en un nodo: lo elige y muestra una tarjeta con atajos. Clic en un tramo: cortar (sólido) o conectar (punteado).</p>
+            <p><b>Motor:</b> cada operación guarda sus pasos (access, splay, rotaciones, link, cut). <kbd>espacio</kbd> reproduce, <kbd>←</kbd>/<kbd>→</kbd> avanzan paso a paso. La línea resaltada es la línea del Java que corre; el árbol de arriba a la derecha es el splay del camino preferido (izquierda = más cerca de la fuente).</p>
+            <p><b>Colores:</b> cada zona toma el color de su subestación; gris y ✕ = sin luz. Los colores del mapa se pintan con un recorrido simple; las respuestas (luz, ruta, zona, afectados) salen del Link-Cut Tree.</p>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <span class="ley"><span class="sw sq" style="background:var(--acento)"></span> subestación</span>
+    <span class="ley"><span class="sw" style="background:#cbd5e1;width:9px;height:9px"></span> poste</span>
+    <span class="ley"><span class="sw" style="background:var(--ok)"></span> cliente con luz</span>
+    <span class="ley"><span class="sw" style="background:var(--mal)"></span> cliente sin luz ✕</span>
+    <span class="ley"><span class="ln" style="border-color:#8a96ad;border-top-style:dashed"></span> tramo abierto</span>
+    <span class="ley"><span class="ln" style="border-color:#fff"></span> ruta consultada</span>
+    <span class="ley"><span class="ln" style="border-color:var(--traza)"></span> nodo del paso actual</span>
+    <span id="stats"></span>
+  </footer>
+</div>
+<datalist id="listaNodos"></datalist>
+
+<script>
+/*__MOTOR__*/
+</script>
+<script>
+const DATOS = /*__DATOS__*/;
+/*__APP__*/
+</script>
+</body>
+</html>

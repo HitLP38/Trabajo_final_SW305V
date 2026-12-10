@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedLuz v2 · Mapa de la red con Link-Cut Tree</title>
+<style>
+:root{
+  --fondo:#0b1220; --panel:#111a2e; --panel2:#16213a; --borde:#24324f; --texto:#e6ecf7; --suave:#93a3c0;
+  --acento:#f6c945; --ok:#34d399; --mal:#f87171; --info:#60a5fa; --traza:#e879f9;
+  --mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var(--texto);font-family:var(--sans);font-size:14px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+#app{display:grid;grid-template-rows:auto 1fr auto;height:100vh;width:100vw}
+
+/* ---------- Header ---------- */
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:linear-gradient(90deg,#101a33,#0e1628);border-bottom:1px solid var(--borde)}
+.logo{display:flex;align-items:center;gap:10px;min-width:0}
+.logo b{font-size:18px;letter-spacing:.3px}
+.logo .rayo{width:30px;height:30px;border-radius:8px;background:var(--acento);color:#1b1500;display:grid;place-items:center;font-weight:900;font-size:18px}
+.logo small{color:var(--suave);display:block;font-size:12px}
+.esp{flex:1}
+.ctl{display:flex;align-items:center;gap:6px;color:var(--suave);font-size:12px}
+select,input[type=text],input[type=number]{background:var(--panel2);border:1px solid var(--borde);border-radius:7px;padding:6px 8px;color:var(--texto)}
+header select{min-width:310px}
+.btn{background:var(--panel2);border:1px solid var(--borde);border-radius:7px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#3a4f7a;background:#1b2848}
+.btn.pri{background:var(--acento);color:#1b1500;border-color:var(--acento);font-weight:700}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.mal{border-color:#7f2b2b;background:#2a1418}
+.btn.chico{padding:3px 8px;font-size:12px}
+#btnMenu{font-size:20px;line-height:1;padding:6px 12px}
+#btnMenu[aria-expanded=true]{background:var(--acento);color:#1b1500}
+
+/* ---------- Zona central ---------- */
+main{display:grid;grid-template-columns:1fr 0px;min-height:0;transition:grid-template-columns .18s}
+main.menuAbierto{grid-template-columns:1fr 360px}
+#centro{display:flex;flex-direction:column;min-height:0;min-width:0;padding:8px;gap:8px}
+.panel{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--borde);border-radius:10px;min-height:0;overflow:hidden;transition:flex .18s}
+.panel>.cab{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--borde);background:var(--panel2);min-height:38px}
+.panel>.cab h2{margin:0;white-space:nowrap;font-size:13px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#c8d3ea}
+.panel>.cuerpo{flex:1;min-height:0;position:relative}
+.panel.colapsado{flex:0 0 38px!important}
+.panel.colapsado>.cuerpo{display:none}
+.panel.oculto{display:none}
+#pMapa{flex:1 1 60%}
+#pMotor{flex:1 1 40%}
+.ico{background:none;border:1px solid transparent;color:var(--suave);border-radius:6px;width:26px;height:26px;cursor:pointer}
+.ico:hover{border-color:var(--borde);color:var(--texto)}
+.chk{display:flex;align-items:center;gap:4px;color:var(--suave);font-size:12px;cursor:pointer}
+
+/* mapa */
+#lienzo{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block}
+#lienzo.arrastrando{cursor:grabbing}
+#lienzo.colocando{cursor:crosshair}
+#tarjeta{position:absolute;left:12px;bottom:12px;max-width:340px;background:rgba(17,26,46,.96);border:1px solid var(--borde);border-radius:10px;padding:10px 12px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#tarjeta .t{font-weight:700;margin-bottom:4px}
+#tarjeta .s{color:var(--suave);font-size:12px;margin-bottom:8px}
+#tarjeta .b{display:flex;gap:6px;flex-wrap:wrap}
+#aviso{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--acento);color:#1b1500;padding:6px 12px;border-radius:8px;font-weight:700;display:none}
+#resultadoFlotante{position:absolute;right:12px;bottom:12px;max-width:420px;padding:10px 14px;border-radius:10px;background:rgba(17,26,46,.96);border:1px solid var(--borde);display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#resultadoFlotante .op{color:var(--suave);font-size:12px}
+#resultadoFlotante .r{font-size:17px;font-weight:800;margin-top:2px}
+.ok{color:var(--ok)} .mal{color:var(--mal)} .info{color:var(--info)}
+
+/* motor */
+#motorCuerpo{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:100%}
+#codigo{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--borde)}
+.pestanas{display:flex;gap:2px;padding:4px 6px 0;background:#0d1528}
+.pestanas button{background:none;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;padding:4px 10px;color:var(--suave);cursor:pointer;font-family:var(--mono);font-size:12px}
+.pestanas button.activa{background:#0a101e;color:var(--texto);border-color:var(--borde)}
+#fuente{flex:1;overflow:auto;background:#0a101e;font-family:var(--mono);font-size:12px;line-height:1.5;padding:6px 0;margin:0}
+#fuente .l{display:flex;white-space:pre;padding-right:10px}
+#fuente .n{width:42px;flex:none;text-align:right;padding-right:10px;color:#41506e;user-select:none}
+#fuente .l.act{background:rgba(232,121,249,.20);box-shadow:inset 3px 0 0 var(--traza)}
+#fuente .l.act .n{color:var(--traza)}
+.k{color:#7cc4ff}.c{color:#5d7392;font-style:italic}.st{color:#a5e3a0}.m{color:#ffd479}
+#derecha{display:grid;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr);min-height:0}
+#splayCaja{position:relative;border-bottom:1px solid var(--borde);min-height:0}
+#splay{position:absolute;inset:0;width:100%;height:100%}
+#pasos{overflow:auto;margin:0;padding:4px 0;list-style:none;font-size:12px}
+#pasos li{padding:3px 10px 3px 8px;border-left:3px solid transparent;cursor:pointer;display:flex;gap:8px}
+#pasos li span.i{color:#55688c;width:30px;flex:none;text-align:right;font-family:var(--mono)}
+#pasos li.act{background:rgba(232,121,249,.16);border-left-color:var(--traza)}
+#pasos li:hover{background:#18233f}
+.reproductor{display:flex;align-items:center;gap:4px}
+#contador{font-family:var(--mono);font-size:12px;color:var(--suave);min-width:92px;text-align:center}
+#tituloOp{color:var(--acento);font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:32%}
+
+/* ---------- Menú hamburguesa ---------- */
+aside{background:var(--panel);border-left:1px solid var(--borde);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+aside .menuCab{padding:10px 14px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:8px}
+aside .menuCab b{flex:1}
+#menuCuerpo{overflow:auto;flex:1;padding:6px 10px 14px;min-width:340px}
+details{border:1px solid var(--borde);border-radius:9px;margin:7px 0;background:var(--panel2)}
+details>summary{cursor:pointer;padding:9px 12px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary .num{background:#24324f;color:var(--acento);border-radius:6px;font-size:11px;padding:1px 6px;font-family:var(--mono)}
+details[open]>summary{border-bottom:1px solid var(--borde);color:var(--acento)}
+details .sec{padding:10px 12px;display:grid;gap:8px}
+details .fila{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:8px}
+details label{color:var(--suave);font-size:12px}
+details input,details select{width:100%}
+details p{margin:0;color:var(--suave);font-size:12px;line-height:1.45}
+.botones{display:flex;gap:6px;flex-wrap:wrap}
+#tablaEventos{width:100%;border-collapse:collapse;font-size:12px}
+#tablaEventos td{padding:4px 5px;border-bottom:1px solid #1f2b45;vertical-align:top}
+#tablaEventos tr.hecho td{color:#9fb0cf}
+#tablaEventos tr.sig td{background:rgba(246,201,69,.12)}
+#tablaEventos td.res{font-weight:600}
+#cajaEventos{max-height:260px;overflow:auto;border:1px solid var(--borde);border-radius:7px}
+#bitacora{list-style:none;margin:0;padding:0;font-size:12px;max-height:220px;overflow:auto}
+#bitacora li{padding:5px 2px;border-bottom:1px solid #1f2b45}
+#bitacora li .op{color:var(--suave)}
+kbd{background:#24324f;border-radius:4px;padding:0 5px;font-family:var(--mono);font-size:11px}
+
+/* ---------- Franja inferior ---------- */
+footer{display:flex;align-items:center;gap:16px;padding:5px 14px;border-top:1px solid var(--borde);background:#0d1528;font-size:12px;color:var(--suave);flex-wrap:wrap}
+.ley{display:flex;align-items:center;gap:5px}
+.sw{width:12px;height:12px;border-radius:50%;display:inline-block}
+.sq{border-radius:3px}
+.ln{width:18px;height:0;border-top:3px solid;display:inline-block}
+#stats{margin-left:auto;font-family:var(--mono)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+@media (max-width:1100px){.logo small{display:none} #tituloOp{display:none} header select{min-width:220px} main.menuAbierto{grid-template-columns:1fr 330px} #menuCuerpo{min-width:310px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">
+      <div class="rayo" aria-hidden="true">⚡</div>
+      <div><b>RedLuz v2</b><small>Red eléctrica dinámica · Link-Cut Tree · Grupo 5 SW305</small></div>
+    </div>
+    <div class="ctl"><label for="selEscenario">Escenario</label><select id="selEscenario"></select></div>
+    <button class="btn" id="btnReiniciar" title="Vuelve a cargar el escenario desde sus CSV">↺ Reiniciar</button>
+    <button class="btn" id="btnAjustar" title="Ajustar el mapa (tecla 0)">⤢ Ajustar</button>
+    <div class="esp"></div>
+    <button class="btn" id="btnMenu" aria-expanded="true" aria-controls="menu" title="Menú de operaciones">☰</button>
+  </header>
+
+  <main id="main" class="menuAbierto">
+    <div id="centro">
+      <section class="panel" id="pMapa" aria-label="Mapa de la red">
+        <div class="cab">
+          <h2>Mapa de la red</h2>
+          <span id="nombreEsc" style="color:var(--suave);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span>
+          <div class="esp"></div>
+          <label class="chk"><input type="checkbox" id="chkKm" checked> km</label>
+          <label class="chk"><input type="checkbox" id="chkIds" checked> nombres</label>
+          <button class="ico" data-colapsar="pMapa" title="Colapsar">–</button>
+          <button class="ico" data-maximizar="pMapa" title="Maximizar (Esc restaura)">⤢</button>
+        </div>
+        <div class="cuerpo" id="mapaCuerpo">
+          <canvas id="lienzo" aria-label="Mapa interactivo: arrastre para mover, rueda para zoom, clic para seleccionar"></canvas>
+          <div id="aviso"></div>
+          <div id="resultadoFlotante" role="status" aria-live="polite"><div class="op"></div><div class="r"></div></div>
+          <div id="tarjeta"><div class="t"></div><div class="s"></div><div class="b"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="pMotor" aria-label="Motor por dentro">
+        <div class="cab">
+          <h2>Motor por dentro</h2>
+          <span id="tituloOp">Haga una operación para ver el Link-Cut Tree trabajando</span>
+          <div class="esp"></div>
+          <div class="reproductor">
+            <button class="ico" id="pPrimero" title="Primer paso">⏮</button>
+            <button class="ico" id="pAnterior" title="Paso anterior (←)">◀</button>
+            <button class="ico" id="pPlay" title="Reproducir / pausar (espacio)">▶</button>
+            <button class="ico" id="pSiguiente" title="Paso siguiente (→)">▶|</button>
+            <button class="ico" id="pUltimo" title="Último paso">⏭</button>
+            <span id="contador">0 / 0</span>
+            <select id="selVel" title="Velocidad">
+              <option value="900">lento</option><option value="420" selected>normal</option><option value="150">rápido</option>
+            </select>
+          </div>
+          <label class="chk" title="Si está apagado, las operaciones no guardan pasos (más rápido)"><input type="checkbox" id="chkTraza" checked> pasos</label>
+          <label class="chk" title="Reproduce los pasos solos después de cada operación"><input type="checkbox" id="chkAnimar" checked> animar</label>
+          <button class="ico" data-colapsar="pMotor" title="Colapsar">–</button>
+          <button class="ico" data-maximizar="pMotor" title="Maximizar (Esc restaura)">⤢</button>
+        </div>
+        <div class="cuerpo">
+          <div id="motorCuerpo">
+            <div id="codigo">
+              <div class="pestanas" role="tablist">
+                <button data-archivo="RedElectrica" class="activa">RedElectrica.java</button>
+                <button data-archivo="LinkCutTree">LinkCutTree.java</button>
+                <button data-archivo="Nodo">Nodo.java</button>
+              </div>
+              <pre id="fuente" aria-label="Código Java del motor"></pre>
+            </div>
+            <div id="derecha">
+              <div id="splayCaja"><canvas id="splay" aria-label="Árbol splay del paso actual"></canvas></div>
+              <ol id="pasos" aria-label="Pasos del motor"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside id="menu" aria-label="Operaciones">
+      <div class="menuCab"><b>Operaciones</b><span style="color:var(--suave);font-size:12px">clic en el mapa = elegir nodo</span></div>
+      <div id="menuCuerpo">
+
+        <details data-sec="eventos" open>
+          <summary><span class="num">9</span> Eventos del escenario (CSV)</summary>
+          <div class="sec">
+            <p id="notaEsc"></p>
+            <div class="botones">
+              <button class="btn pri" id="evSiguiente">▶ Siguiente evento <kbd>E</kbd></button>
+              <button class="btn" id="evTodos">⏭ Todos</button>
+              <button class="btn" id="evReiniciar">↺ Desde el inicio</button>
+            </div>
+            <div id="cajaEventos"><table id="tablaEventos"></table></div>
+          </div>
+        </details>
+
+        <details data-sec="conectar">
+          <summary><span class="num">4</span> Conectar tramo</summary>
+          <div class="sec">
+            <div class="fila"><label for="conA">Origen</label><input type="text" id="conA" data-slot="A" list="listaNodos" placeholder="clic en un nodo"></div>
+            <div class="fila"><label for="conB">Destino</label><input type="text" id="conB" data-slot="B" list="listaNodos" placeholder="clic en otro nodo"></div>
+            <div class="fila"><label for="conKm">km</label><input type="number" id="conKm" step="0.001" min="0" placeholder="vacío = se calcula si hay coordenadas"></div>
+            <div class="botones"><button class="btn pri" id="btnConectar">Conectar</button></div>
+            <p>Se rechaza si cerraría un anillo: la red es radial. Los tramos punteados del mapa son tramos abiertos: haga clic en uno para cerrarlo.</p>
+          </div>
+        </details>
+
+        <details data-sec="cortar">
+          <summary><span class="num">5</span> Cortar tramo</summary>
+          <div class="sec">
+            <div class="fila"><label for="corA">Origen</label><input type="text" id="corA" data-slot="A" list="listaNodos" placeholder="clic en un nodo o en el tramo"></div>
+            <div class="fila"><label for="corB">Destino</label><input type="text" id="corB" data-slot="B" list="listaNodos"></div>
+            <div class="botones"><button class="btn pri" id="btnCortar">Cortar</button></div>
+          </div>
+        </details>
+
+        <details data-sec="luz">
+          <summary><span class="num">6–7</span> ¿Tiene luz? y ruta</summary>
+          <div class="sec">
+            <div class="fila"><label for="luzId">Cliente</label><input type="text" id="luzId" data-slot="U" list="listaNodos" placeholder="clic en un cliente"></div>
+            <div class="botones"><button class="btn pri" id="btnLuz">¿Tiene luz?</button><button class="btn pri" id="btnRuta">Ruta de alimentación</button></div>
+            <p>La ruta sale de los agregados del splay: suma de km, número de tramos y la subestación del camino.</p>
+          </div>
+        </details>
+
+        <details data-sec="zona">
+          <summary><span class="num">8</span> ¿Misma zona? y afectados</summary>
+          <div class="sec">
+            <div class="fila"><label for="zonA">Nodo A</label><input type="text" id="zonA" data-slot="A" list="listaNodos"></div>
+            <div class="fila"><label for="zonB">Nodo B</label><input type="text" id="zonB" data-slot="B" list="listaNodos"></div>
+            <div class="botones"><button class="btn pri" id="btnZona">¿Misma zona?</button><button class="btn" id="btnAfectados">Clientes sin luz (AFECTADOS)</button></div>
+          </div>
+        </details>
+
+        <details data-sec="nodo">
+          <summary><span class="num">2</span> Agregar nodo</summary>
+          <div class="sec">
+            <div class="fila"><label for="nodId">Id</label><input type="text" id="nodId" placeholder="ej. C99 (sin espacios)"></div>
+            <div class="fila"><label for="nodTipo">Tipo</label><select id="nodTipo"><option>CLIENTE</option><option>POSTE</option><option>SUBESTACION</option></select></div>
+            <div class="botones"><button class="btn pri" id="btnNodo">Agregar y ubicar en el mapa</button></div>
+            <p>Después de agregarlo, haga clic en el mapa donde va el nodo. Luego conéctelo con la opción 4.</p>
+          </div>
+        </details>
+
+        <details data-sec="csv">
+          <summary><span class="num">1</span> Cargar mis CSV</summary>
+          <div class="sec">
+            <div class="fila"><label for="fNodos">nodos.csv</label><input type="file" id="fNodos" accept=".csv,.txt"></div>
+            <div class="fila"><label for="fTramos">tramos.csv</label><input type="file" id="fTramos" accept=".csv,.txt"></div>
+            <div class="fila"><label for="fEventos">eventos.csv</label><input type="file" id="fEventos" accept=".csv,.txt"></div>
+            <div class="botones"><button class="btn pri" id="btnCargar">Cargar</button></div>
+            <p>Mismo formato que la v1 en Java: <code>id,tipo[,latitud,longitud]</code>, <code>origen,destino,km</code> y <code>evento,a,b,km[,nota]</code>. Si no hay coordenadas, el mapa se dibuja como árbol.</p>
+          </div>
+        </details>
+
+        <details data-sec="bitacora" open>
+          <summary><span class="num">3</span> Bitácora de resultados</summary>
+          <div class="sec"><ul id="bitacora"></ul></div>
+        </details>
+
+        <details data-sec="ayuda">
+          <summary><span class="num">?</span> Ayuda rápida</summary>
+          <div class="sec">
+            <p><b>Mapa:</b> arrastre para mover, rueda para zoom, <kbd>0</kbd> ajusta, <kbd>+</kbd>/<kbd>-</kbd> zoom. Clic en un nodo: lo elige y muestra una tarjeta con atajos. Clic en un tramo: cortar (sólido) o conectar (punteado).</p>
+            <p><b>Motor:</b> cada operación guarda sus pasos (access, splay, rotaciones, link, cut). <kbd>espacio</kbd> reproduce, <kbd>←</kbd>/<kbd>→</kbd> avanzan paso a paso. La línea resaltada es la línea del Java que corre; el árbol de arriba a la derecha es el splay del camino preferido (izquierda = más cerca de la fuente).</p>
+            <p><b>Colores:</b> cada zona toma el color de su subestación; gris y ✕ = sin luz. Los colores del mapa se pintan con un recorrido simple; las respuestas (luz, ruta, zona, afectados) salen del Link-Cut Tree.</p>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <span class="ley"><span class="sw sq" style="background:var(--acento)"></span> subestación</span>
+    <span class="ley"><span class="sw" style="background:#cbd5e1;width:9px;height:9px"></span> poste</span>
+    <span class="ley"><span class="sw" style="background:var(--ok)"></span> cliente con luz</span>
+    <span class="ley"><span class="sw" style="background:var(--mal)"></span> cliente sin luz ✕</span>
+    <span class="ley"><span class="ln" style="border-color:#8a96ad;border-top-style:dashed"></span> tramo abierto</span>
+    <span class="ley"><span class="ln" style="border-color:#fff"></span> ruta consultada</span>
+    <span class="ley"><span class="ln" style="border-color:var(--traza)"></span> nodo del paso actual</span>
+    <span id="stats"></span>
+  </footer>
+</div>
+<datalist id="listaNodos"></datalist>
+
+<script>
+// =====================================================================
+// MOTOR de RedLuz v2: la MISMA lógica que la v1 en Java
+//   motor/Nodo.java, motor/LinkCutTree.java y modelo/RedElectrica.java
+// Cada método lleva el mismo nombre que en Java. La única diferencia es
+// que aquí se anotan "pasos" (Traza) para resaltar el código y el mapa.
+// =====================================================================
+
+// ---------- Traza: pasos del motor para el panel "Motor por dentro" ----------
+const Traza = {
+  activa: true,
+  pasos: [],
+  max: 4000,
+  recortada: false,
+  limpiar() { this.pasos = []; this.recortada = false; },
+  // archivo y metodo ubican la línea del código Java; trozo es el texto de esa línea
+  paso(archivo, metodo, trozo, mensaje, foco) {
+    if (!this.activa) return;
+    if (this.pasos.length >= this.max) { this.recortada = true; return; }
+    const nodos = (foco || []).filter(Boolean);
+    this.pasos.push({
+      archivo, metodo, trozo, mensaje,
+      foco: nodos.map(n => n.ref).filter(Boolean),
+      splay: nodos.length ? fotoSplay(nodos[0], nodos) : null,
+    });
+  },
+};
+
+// Foto del árbol splay que contiene a x (para dibujarlo). No cambia nada.
+function fotoSplay(x, destacados) {
+  let raiz = x;
+  while (!raiz.esRaizSplay()) raiz = raiz.padre;
+  let cuenta = 0;
+  const copiar = (n) => {
+    if (!n || cuenta >= 90) return null;
+    cuenta++;
+    return {
+      e: n.etiqueta, t: n.cuentaTramo ? 'tramo' : (n.etiqueta.startsWith('FUENTE') ? 'virtual' : 'vertice'),
+      km: n.km, inv: n.invertido, d: destacados.includes(n) ? destacados.indexOf(n) + 1 : 0,
+      izq: copiar(n.izq), der: copiar(n.der),
+    };
+  };
+  return { arbol: copiar(raiz), pathParent: raiz.padre ? raiz.padre.etiqueta : null, recortado: cuenta >= 90 };
+}
+
+// ---------- Nodo.java ----------
+class Nodo {
+  constructor(etiqueta, km, cuentaTramo, marcaSubestacion, ref) {
+    this.izq = null; this.der = null; this.padre = null;
+    this.invertido = false;
+    this.etiqueta = etiqueta;
+    this.km = km;
+    this.cuentaTramo = cuentaTramo;
+    this.marcaSubestacion = marcaSubestacion;
+    this.ref = ref || null;              // a qué dibujo del mapa corresponde (solo v2)
+    this.actualizar();
+  }
+  actualizar() {
+    this.sumaKm = this.km;
+    this.sumaTramos = this.cuentaTramo;
+    this.maxMarca = this.marcaSubestacion;
+    if (this.izq) {
+      this.sumaKm += this.izq.sumaKm; this.sumaTramos += this.izq.sumaTramos;
+      this.maxMarca = Math.max(this.maxMarca, this.izq.maxMarca);
+    }
+    if (this.der) {
+      this.sumaKm += this.der.sumaKm; this.sumaTramos += this.der.sumaTramos;
+      this.maxMarca = Math.max(this.maxMarca, this.der.maxMarca);
+    }
+  }
+  empujar() {
+    if (this.invertido) {
+      const temporal = this.izq; this.izq = this.der; this.der = temporal;
+      if (this.izq) this.izq.invertido = !this.izq.invertido;
+      if (this.der) this.der.invertido = !this.der.invertido;
+      this.invertido = false;
+    }
+  }
+  esRaizSplay() {
+    return this.padre === null || (this.padre.izq !== this && this.padre.der !== this);
+  }
+}
+
+// ---------- LinkCutTree.java ----------
+const LCT = 'LinkCutTree';
+class LinkCutTree {
+  rotar(x) {
+    const p = x.padre, g = p.padre, pEraRaiz = p.esRaizSplay();
+    if (p.izq === x) {
+      p.izq = x.der; if (x.der) x.der.padre = p; x.der = p;
+    } else {
+      p.der = x.izq; if (x.izq) x.izq.padre = p; x.izq = p;
+    }
+    p.padre = x; x.padre = g;
+    if (!pEraRaiz) { if (g.izq === p) g.izq = x; else g.der = x; }
+    p.actualizar(); x.actualizar();
+  }
+
+  splay(x) {
+    const pila = [x];
+    let actual = x;
+    while (!actual.esRaizSplay()) { actual = actual.padre; pila.push(actual); }
+    let habiaInversion = false;
+    while (pila.length) { const n = pila.pop(); if (n.invertido) habiaInversion = true; n.empujar(); }
+    if (habiaInversion) Traza.paso(LCT, 'splay', 'pila.pop().empujar();', `splay(${x.etiqueta}): se aplican inversiones pendientes`, [x]);
+    if (!x.esRaizSplay()) Traza.paso(LCT, 'splay', 'while (!x.esRaizSplay())', `splay(${x.etiqueta}): subir ${x.etiqueta} a la raíz de su splay`, [x, x.padre]);
+    while (!x.esRaizSplay()) {
+      const p = x.padre;
+      if (!p.esRaizSplay()) {
+        const g = p.padre;
+        const zigZig = (g.izq === p) === (p.izq === x);
+        this.rotar(zigZig ? p : x);
+        Traza.paso(LCT, 'splay', 'rotar(zigZig ? p : x);',
+          zigZig ? `zig-zig: rotar ${p.etiqueta} sobre ${g.etiqueta}` : `zig-zag: rotar ${x.etiqueta} sobre ${p.etiqueta}`, [x, p, g]);
+      }
+      const q = x.padre;
+      this.rotar(x);
+      Traza.paso(LCT, 'splay', 'rotar(x);', `rotar ${x.etiqueta} sobre ${q.etiqueta}`, [x, q]);
+    }
+  }
+
+  access(x) {
+    Traza.paso(LCT, 'access', 'Nodo y = null;', `access(${x.etiqueta}): armar el camino raíz → ${x.etiqueta}`, [x]);
+    let y = null;
+    for (let z = x; z !== null; z = z.padre) {
+      this.splay(z);
+      z.der = y;
+      z.actualizar();
+      Traza.paso(LCT, 'access', 'z.der = y;',
+        y ? `${z.etiqueta}.der = ${y.etiqueta}: se pega el camino que viene de abajo` : `${z.etiqueta}.der = null: se suelta lo que colgaba abajo`, [z, y]);
+      y = z;
+    }
+    this.splay(x);
+    Traza.paso(LCT, 'access', 'splay(x);', `${x.etiqueta} queda en la raíz con el camino completo`, [x]);
+  }
+
+  makeRoot(x) {
+    this.access(x);
+    x.invertido = !x.invertido;
+    Traza.paso(LCT, 'makeRoot', 'x.invertido = !x.invertido;', `makeRoot(${x.etiqueta}): se invierte el camino (marca perezosa)`, [x]);
+  }
+
+  findRoot(x) {
+    this.access(x);
+    let actual = x;
+    actual.empujar();
+    while (actual.izq !== null) { actual = actual.izq; actual.empujar(); }
+    this.splay(actual);
+    Traza.paso(LCT, 'findRoot', 'return actual;', `findRoot(${x.etiqueta}) = ${actual.etiqueta} (el más a la izquierda)`, [actual, x]);
+    return actual;
+  }
+
+  connected(x, y) {
+    const r = x === y || this.findRoot(x) === this.findRoot(y);
+    Traza.paso(LCT, 'connected', 'return x == y', `connected(${x.etiqueta}, ${y.etiqueta}) = ${r}`, [x, y]);
+    return r;
+  }
+
+  link(x, y) {
+    this.makeRoot(x);
+    if (this.findRoot(y) === x) {
+      Traza.paso(LCT, 'link', 'return false;', `link rechazado: ${y.etiqueta} ya está en el árbol de ${x.etiqueta}`, [x, y]);
+      return false;
+    }
+    x.padre = y;
+    Traza.paso(LCT, 'link', 'x.padre = y;', `link: ${x.etiqueta} cuelga de ${y.etiqueta} (path-parent)`, [x, y]);
+    return true;
+  }
+
+  cut(x, y) {
+    this.makeRoot(x);
+    this.access(y);
+    x.empujar();
+    if (y.izq !== x || x.der !== null) {
+      Traza.paso(LCT, 'cut', 'return false;', `cut: ${x.etiqueta} y ${y.etiqueta} no son vecinos`, [x, y]);
+      return false;
+    }
+    y.izq = null; x.padre = null; y.actualizar();
+    Traza.paso(LCT, 'cut', 'y.izq = null;', `cut: se separan ${x.etiqueta} y ${y.etiqueta}`, [y, x]);
+    return true;
+  }
+
+  camino(x, y) {
+    this.makeRoot(x);
+    this.access(y);
+    Traza.paso(LCT, 'camino', 'return y;', `el splay de ${y.etiqueta} es el camino ${x.etiqueta} → ${y.etiqueta}`, [y, x]);
+    return y;
+  }
+}
+
+// ---------- RedElectrica.java ----------
+const RED = 'RedElectrica';
+const Resultado = { OK: 'OK', ANILLO: 'ANILLO', YA_EXISTE: 'YA_EXISTE', NO_EXISTE: 'NO_EXISTE', NODO_DESCONOCIDO: 'NODO_DESCONOCIDO', DATO_INVALIDO: 'DATO_INVALIDO' };
+const TIPOS = ['SUBESTACION', 'POSTE', 'CLIENTE'];
+
+function claveTramo(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+
+class RedElectrica {
+  constructor() {
+    this.lct = new LinkCutTree();
+    this.fuente = new Nodo('FUENTE', 0, 0, -1, { tipo: 'fuente' });
+    this.nodos = new Map();
+    this.subestaciones = [];
+    this.clientes = [];
+    this.nodosTramo = new Map();
+    this.datosTramo = new Map();
+  }
+
+  agregarNodo(id, tipo) {
+    if (!id || id.includes('|') || !TIPOS.includes(tipo)) return Resultado.DATO_INVALIDO;
+    if (this.nodos.has(id)) return Resultado.YA_EXISTE;
+    const esSubestacion = tipo === 'SUBESTACION';
+    const marca = esSubestacion ? this.subestaciones.length : -1;
+    const nodo = new Nodo(id, 0, 0, marca, { tipo: 'nodo', id });
+    this.nodos.set(id, nodo);
+    if (tipo === 'CLIENTE') this.clientes.push(id);
+    if (esSubestacion) {
+      this.subestaciones.push(id);
+      const enlace = new Nodo('FUENTE-' + id, 0, 0, -1, { tipo: 'nodo', id });
+      this.lct.link(enlace, this.fuente);
+      this.lct.link(nodo, enlace);
+    }
+    return Resultado.OK;
+  }
+
+  conectar(a, b, km) {
+    const na = this.nodos.get(a), nb = this.nodos.get(b);
+    if (!na || !nb) return Resultado.NODO_DESCONOCIDO;
+    if (a === b || !(km > 0)) return Resultado.DATO_INVALIDO;
+    const clave = claveTramo(a, b);
+    if (this.nodosTramo.has(clave)) return Resultado.YA_EXISTE;
+    Traza.paso(RED, 'conectar', 'if (lct.connected(na, nb))', `¿${a} y ${b} ya están conectados? (si sí, se cerraría un anillo)`, [na, nb]);
+    if (this.lct.connected(na, nb)) {
+      Traza.paso(RED, 'conectar', 'return Resultado.ANILLO;', 'RECHAZADO: cerraría un anillo', [na, nb]);
+      return Resultado.ANILLO;
+    }
+    const tramo = new Nodo(a + '-' + b, km, 1, -1, { tipo: 'tramo', clave });
+    Traza.paso(RED, 'conectar', 'lct.link(na, tramo);', `link(${a}, tramo) y link(tramo, ${b}): el tramo es un nodo con ${km} km`, [na, nb]);
+    this.lct.link(na, tramo);
+    this.lct.link(tramo, nb);
+    this.nodosTramo.set(clave, tramo);
+    this.datosTramo.set(clave, [a, b, km]);
+    return Resultado.OK;
+  }
+
+  cortar(a, b) {
+    const na = this.nodos.get(a), nb = this.nodos.get(b);
+    if (!na || !nb) return Resultado.NODO_DESCONOCIDO;
+    const clave = claveTramo(a, b);
+    const tramo = this.nodosTramo.get(clave);
+    if (!tramo) return Resultado.NO_EXISTE;
+    this.nodosTramo.delete(clave);
+    this.datosTramo.delete(clave);
+    Traza.paso(RED, 'cortar', 'lct.cut(na, tramo);', `cut(${a}, tramo) y cut(tramo, ${b})`, [tramo, na, nb]);
+    this.lct.cut(na, tramo);
+    this.lct.cut(tramo, nb);
+    return Resultado.OK;
+  }
+
+  tieneLuz(id) {
+    const nodo = this.nodos.get(id);
+    if (nodo) Traza.paso(RED, 'tieneLuz', 'return nodo != null && lct.connected(nodo, fuente);', `¿${id} está conectado a FUENTE?`, [nodo]);
+    return !!nodo && this.lct.connected(nodo, this.fuente);
+  }
+
+  mismaZona(a, b) {
+    const na = this.nodos.get(a), nb = this.nodos.get(b);
+    if (!na || !nb) return false;
+    if (this.tieneLuz(a) && this.tieneLuz(b)) {
+      Traza.paso(RED, 'mismaZona', 'return ruta(a).subestacion', 'los dos tienen luz: se comparan sus subestaciones', [na, nb]);
+      return this.ruta(a).subestacion === this.ruta(b).subestacion;
+    }
+    Traza.paso(RED, 'mismaZona', 'return lct.connected(na, nb);', 'alguno está sin luz: basta con connected', [na, nb]);
+    return this.lct.connected(na, nb);
+  }
+
+  ruta(id) {
+    if (!this.tieneLuz(id)) return null;
+    Traza.paso(RED, 'ruta', 'Nodo camino = lct.camino(fuente, nodos.get(id));', `makeRoot(FUENTE) + access(${id})`, [this.nodos.get(id)]);
+    const camino = this.lct.camino(this.fuente, this.nodos.get(id));
+    const subestacion = this.subestaciones[camino.maxMarca];
+    Traza.paso(RED, 'ruta', 'return new Ruta(', `agregados de la raíz: ${camino.sumaKm.toFixed(3)} km, ${camino.sumaTramos} tramos, subestación ${subestacion}`, [camino]);
+    return { subestacion, km: camino.sumaKm, tramos: camino.sumaTramos };
+  }
+
+  clientesSinLuz() {
+    const sinLuz = this.clientes.filter(id => !this.tieneLuz(id));
+    return sinLuz.sort();
+  }
+
+  existeNodo(id) { return this.nodos.has(id); }
+  numeroNodos() { return this.nodos.size; }
+  tramos() { return [...this.datosTramo.values()]; }
+}
+
+// ---------- Mensajes.java + ProcesadorEventos.java ----------
+function mensajeDe(r) {
+  switch (r) {
+    case 'OK': return 'OK';
+    case 'ANILLO': return 'RECHAZADO: cerraría un anillo (ya están conectados o ambas zonas tienen subestación)';
+    case 'YA_EXISTE': return 'ya existe';
+    case 'NO_EXISTE': return 'ese tramo no existe';
+    case 'NODO_DESCONOCIDO': return 'nodo desconocido';
+    case 'DATO_INVALIDO': return 'dato inválido';
+    default: return r;
+  }
+}
+function textoResultado(r) {
+  if (r === 'OK') return 'OK';
+  const m = mensajeDe(r);
+  return m.startsWith('RECHAZADO') ? m : 'ERROR: ' + m;
+}
+function numeroCsv(t) {
+  if (t === undefined || t === null || String(t).trim() === '') return null;
+  const v = Number(String(t).trim());
+  return Number.isFinite(v) ? v : null;
+}
+function ejecutarEvento(red, evento, a, b, km) {
+  switch (evento) {
+    case 'CONECTAR': {
+      const v = numeroCsv(km);
+      if (v === null) return 'ERROR: km inválido';
+      return textoResultado(red.conectar(a, b, v));
+    }
+    case 'CORTAR': return textoResultado(red.cortar(a, b));
+    case 'LUZ':
+      if (!red.existeNodo(a)) return 'ERROR: nodo desconocido';
+      return red.tieneLuz(a) ? 'CON LUZ' : 'SIN LUZ';
+    case 'RUTA': {
+      if (!red.existeNodo(a)) return 'ERROR: nodo desconocido';
+      const r = red.ruta(a);
+      return r === null ? 'SIN LUZ' : `desde ${r.subestacion}: ${r.km.toFixed(2)} km, ${r.tramos} tramos`;
+    }
+    case 'AFECTADOS': {
+      const s = red.clientesSinLuz();
+      if (!s.length) return '0 clientes sin luz';
+      const m = Math.min(5, s.length);
+      return s.length + ' clientes sin luz: ' + s.slice(0, m).join(', ') + (s.length > m ? ', …' : '');
+    }
+    case 'ZONA': return red.mismaZona(a, b) ? 'MISMA ZONA' : 'ZONAS DISTINTAS';
+    default: return `ERROR: evento desconocido '${evento}'`;
+  }
+}
+
+// ---------- LectorCsv.java + Geo.java ----------
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180, dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371.0 * Math.asin(Math.sqrt(a));
+}
+// Filas de datos: [numeroDeLinea, col1, col2, ...] sin encabezado ni líneas vacías
+function leerFilas(texto) {
+  const filas = [];
+  texto.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((linea, i) => {
+    linea = linea.trim();
+    if (i === 0 || linea === '') return;
+    filas.push([String(i + 1), ...linea.split(/\s*[,;]\s*/)]);
+  });
+  return filas;
+}
+function cargarNodos(texto, red, errores, coordenadas, info) {
+  let n = 0;
+  for (const f of leerFilas(texto)) {
+    if (f.length < 3) { errores.push(`Línea ${f[0]}: se esperaba id,tipo`); continue; }
+    const id = f[1], tipo = f[2].toUpperCase();
+    const r = red.agregarNodo(id, tipo);
+    if (r !== 'OK') { errores.push(`Línea ${f[0]} (${id}): ${mensajeDe(r)}`); continue; }
+    let lat = null, lon = null;
+    if (f.length >= 5 && f[3] !== '') {
+      lat = numeroCsv(f[3]); lon = numeroCsv(f[4]);
+      if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        errores.push(`Línea ${f[0]} (${id}): coordenadas inválidas, se ignoran`); lat = lon = null;
+      } else coordenadas.set(id, [lat, lon]);
+    }
+    info.set(id, { id, tipo, lat, lon });
+    n++;
+  }
+  return n;
+}
+function cargarTramos(texto, red, errores, coordenadas, conocidos) {
+  let n = 0;
+  for (const f of leerFilas(texto)) {
+    if (f.length < 3) { errores.push(`Línea ${f[0]}: se esperaba origen,destino,km`); continue; }
+    let km = numeroCsv(f[3]);
+    const ca = coordenadas.get(f[1]), cb = coordenadas.get(f[2]);
+    if ((f[3] || '') === '' && ca && cb) km = Math.max(Math.round(haversineKm(ca[0], ca[1], cb[0], cb[1]) * 1000), 1) / 1000;
+    if (km === null) { errores.push(`Línea ${f[0]}: km '${f[3] || ''}' no es un número (o faltan coordenadas)`); continue; }
+    const r = red.conectar(f[1], f[2], km);
+    if (r !== 'OK') { errores.push(`Línea ${f[0]} (${f[1]}-${f[2]}): ${mensajeDe(r)}`); continue; }
+    if (conocidos) conocidos.set(claveTramo(f[1], f[2]), { a: f[1], b: f[2], km });
+    n++;
+  }
+  return n;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { Traza, Nodo, LinkCutTree, RedElectrica, ejecutarEvento, leerFilas, cargarNodos, cargarTramos, claveTramo, haversineKm };
+}
+
+</script>
+<script>
+const DATOS = {"java": {"LinkCutTree": "package redluz.motor;\n\nimport java.util.ArrayDeque;\nimport java.util.ArrayList;\nimport java.util.Deque;\nimport java.util.List;\n\n/**\n * Link-Cut Tree (Sleator y Tarjan, 1983): mantiene un BOSQUE que cambia\n * (se agregan y quitan aristas) y responde consultas de conectividad y de\n * caminos en O(log n) amortizado por operación.\n *\n * Idea central: el árbol real se parte en \"caminos preferidos\". Cada camino\n * se guarda en un árbol splay ordenado por profundidad (izquierda = arriba).\n *\n *   Árbol real           Caminos preferidos         Splay de cada camino\n *       F                F - S1 - P1 - C1            ordenados de arriba\n *       |                     \\                      hacia abajo\n *       S1                     P2 - C2  (cuelga de S1 con un path-parent)\n *      /  \\\n *    P1    P2\n *    |      |\n *    C1    C2\n *\n * Operación clave: access(x) hace que el camino preferido vaya de la raíz\n * del árbol real hasta x, y deja a x en la raíz de su splay. Después de un\n * access, el subárbol splay de x ES el camino raíz -> x, y sus agregados\n * (suma de km, número de tramos) son la respuesta de la consulta.\n *\n * Esta clase no sabe nada de electricidad: solo trabaja con Nodos.\n */\npublic class LinkCutTree {\n\n    /** Si está activo, se anota cada rotación y access (para la exposición). */\n    private boolean trazar = false;\n    private final List<String> traza = new ArrayList<>();\n\n    public void activarTraza(boolean activo) {\n        trazar = activo;\n        traza.clear();\n    }\n\n    public List<String> traza() {\n        return traza;\n    }\n\n    // ------------------------------------------------------------------\n    // 1. Rotación y splay\n    // ------------------------------------------------------------------\n\n    /**\n     * Rota x sobre su padre p, conservando el orden izquierda-derecha.\n     *\n     *   rotación cuando x es hijo izquierdo:\n     *\n     *         p                x\n     *        / \\              / \\\n     *       x   c    ==>     a   p\n     *      / \\                  / \\\n     *     a   b                b   c\n     *\n     * El abuelo g pasa a apuntar a x. Si p era raíz del splay, x hereda el\n     * path-parent de p (g sigue siendo padre de x pero no lo tiene como hijo).\n     */\n    private void rotar(Nodo x) {\n        Nodo p = x.padre;\n        Nodo g = p.padre;\n        boolean pEraRaiz = p.esRaizSplay();\n\n        if (p.izq == x) {\n            p.izq = x.der;                       // b pasa a ser hijo izquierdo de p\n            if (x.der != null) {\n                x.der.padre = p;\n            }\n            x.der = p;                           // p baja a la derecha de x\n        } else {\n            p.der = x.izq;                       // caso simétrico\n            if (x.izq != null) {\n                x.izq.padre = p;\n            }\n            x.izq = p;\n        }\n        p.padre = x;\n        x.padre = g;\n        if (!pEraRaiz) {                         // g tenía a p como hijo: ahora tiene a x\n            if (g.izq == p) {\n                g.izq = x;\n            } else {\n                g.der = x;\n            }\n        }\n        p.actualizar();                          // primero p, que ahora está debajo\n        x.actualizar();\n        if (trazar) {\n            traza.add(\"rotar \" + x.etiqueta + \" sobre \" + p.etiqueta);\n        }\n    }\n\n    /**\n     * Sube x hasta la raíz de su árbol splay con rotaciones dobles.\n     *\n     *  - zig-zig (x y su padre son hijos del mismo lado): rotar el padre y luego x.\n     *  - zig-zag (lados distintos): rotar x dos veces.\n     *  - zig (el padre es la raíz): rotar x una vez.\n     *\n     * Antes de rotar hay que aplicar las inversiones pendientes de arriba\n     * hacia abajo; por eso se guardan los ancestros en una pila.\n     */\n    private void splay(Nodo x) {\n        Deque<Nodo> pila = new ArrayDeque<>();\n        Nodo actual = x;\n        pila.push(actual);\n        while (!actual.esRaizSplay()) {\n            actual = actual.padre;\n            pila.push(actual);\n        }\n        while (!pila.isEmpty()) {\n            pila.pop().empujar();                // de la raíz del splay hacia x\n        }\n\n        while (!x.esRaizSplay()) {\n            Nodo p = x.padre;\n            if (!p.esRaizSplay()) {\n                Nodo g = p.padre;\n                boolean zigZig = (g.izq == p) == (p.izq == x);\n                rotar(zigZig ? p : x);           // primera rotación del par\n            }\n            rotar(x);                            // segunda rotación (o la única)\n        }\n    }\n\n    // ------------------------------------------------------------------\n    // 2. Access: la operación central\n    // ------------------------------------------------------------------\n\n    /**\n     * Hace que el camino preferido vaya de la raíz del árbol real hasta x.\n     *\n     * Recorre hacia arriba los path-parent. En cada paso:\n     *   1. splay(z) deja a z en la raíz de su splay;\n     *   2. z.der = y \"pega\" el camino que venía de abajo y suelta la parte\n     *      de abajo que tenía antes (que queda colgando con un path-parent).\n     * Al final x queda en la raíz de un splay que contiene exactamente el\n     * camino raíz -> x. Costo: O(log n) amortizado.\n     */\n    public void access(Nodo x) {\n        if (trazar) {\n            traza.add(\"access(\" + x.etiqueta + \")\");\n        }\n        Nodo y = null;\n        for (Nodo z = x; z != null; z = z.padre) {\n            splay(z);\n            z.der = y;                           // lo de abajo en el camino pasa a ser y\n            z.actualizar();\n            y = z;\n        }\n        splay(x);\n    }\n\n    /**\n     * Convierte a x en la raíz de su árbol real.\n     * access(x) deja el camino raíz -> x; invertirlo pone a x arriba.\n     * La inversión es perezosa (solo se marca), por eso cuesta O(1) extra.\n     */\n    public void makeRoot(Nodo x) {\n        access(x);\n        x.invertido = !x.invertido;\n        if (trazar) {\n            traza.add(\"makeRoot(\" + x.etiqueta + \"): se invierte el camino\");\n        }\n    }\n\n    /**\n     * Devuelve la raíz del árbol real que contiene a x: el nodo más a la\n     * izquierda (el de menor profundidad) del splay tras access(x).\n     */\n    public Nodo findRoot(Nodo x) {\n        access(x);\n        Nodo actual = x;\n        actual.empujar();\n        while (actual.izq != null) {\n            actual = actual.izq;\n            actual.empujar();\n        }\n        splay(actual);                           // mantiene la complejidad amortizada\n        return actual;\n    }\n\n    // ------------------------------------------------------------------\n    // 3. Operaciones públicas\n    // ------------------------------------------------------------------\n\n    /** true si x e y están en el mismo árbol del bosque. */\n    public boolean connected(Nodo x, Nodo y) {\n        return x == y || findRoot(x) == findRoot(y);\n    }\n\n    /**\n     * Agrega la arista x - y. Devuelve false (y no cambia nada) si ya\n     * estaban en el mismo árbol, porque se formaría un ciclo.\n     */\n    public boolean link(Nodo x, Nodo y) {\n        makeRoot(x);                             // x queda como raíz de su árbol\n        if (findRoot(y) == x) {\n            return false;                        // y ya está en el árbol de x\n        }\n        x.padre = y;                             // x cuelga de y con un path-parent\n        if (trazar) {\n            traza.add(\"link: \" + x.etiqueta + \" cuelga de \" + y.etiqueta);\n        }\n        return true;\n    }\n\n    /**\n     * Quita la arista x - y. Devuelve false si no existía.\n     *\n     * makeRoot(x) y access(y) dejan el camino x -> y en un splay con y en la\n     * raíz. Si la arista existe, ese camino tiene solo dos nodos: x es el\n     * hijo izquierdo de y y no tiene hijo derecho. Basta con separarlos.\n     */\n    public boolean cut(Nodo x, Nodo y) {\n        makeRoot(x);\n        access(y);\n        x.empujar();\n        if (y.izq != x || x.der != null) {\n            return false;                        // no son vecinos directos\n        }\n        y.izq = null;\n        x.padre = null;\n        y.actualizar();\n        if (trazar) {\n            traza.add(\"cut: se separan \" + x.etiqueta + \" y \" + y.etiqueta);\n        }\n        return true;\n    }\n\n    /**\n     * Deja el camino x -> y listo para leer sus agregados y devuelve el\n     * nodo cuyo subárbol splay es exactamente ese camino.\n     * Requiere que x e y estén conectados.\n     */\n    public Nodo camino(Nodo x, Nodo y) {\n        makeRoot(x);\n        access(y);\n        return y;\n    }\n\n    // Lectura de agregados (los campos son de paquete; esto los expone).\n\n    public double sumaKm(Nodo raizDeCamino) {\n        return raizDeCamino.sumaKm;\n    }\n\n    public int sumaTramos(Nodo raizDeCamino) {\n        return raizDeCamino.sumaTramos;\n    }\n\n    public int maxMarca(Nodo raizDeCamino) {\n        return raizDeCamino.maxMarca;\n    }\n}\n", "Nodo": "package redluz.motor;\n\n/**\n * Un nodo del Link-Cut Tree.\n *\n * Cada nodo vive dentro de un árbol splay (el que guarda un \"camino\n * preferido\"). Sus tres referencias son los \"punteros\" de la estructura:\n *\n *            padre\n *              |\n *            [este]\n *            /    \\\n *          izq    der\n *\n *  - izq: nodos que están MÁS ARRIBA en el camino (más cerca de la raíz del árbol real).\n *  - der: nodos que están MÁS ABAJO en el camino.\n *  - padre: si este nodo es hijo izq o der de su padre, es el padre en el splay.\n *           Si no es hijo de nadie, el padre es un \"path-parent\": el nodo del\n *           árbol real donde cuelga este camino entero.\n *\n * Además guarda datos de la red eléctrica y sus agregados sobre todo el\n * subárbol splay, para responder consultas de camino en O(1) tras un access.\n */\npublic final class Nodo {\n\n    // --- referencias del árbol splay ---\n    Nodo izq;\n    Nodo der;\n    Nodo padre;\n    boolean invertido;   // marca perezosa: \"hay que intercambiar izq y der en este subárbol\"\n\n    // --- datos propios ---\n    public final String etiqueta;  // nombre para mostrar (S1, P3, C7, o \"P3-C7\" si es un tramo)\n    final double km;               // longitud: solo los nodos-tramo tienen km > 0\n    final int cuentaTramo;         // 1 si es un tramo real; 0 si es un vértice o el enlace virtual\n    final int marcaSubestacion;    // número de subestación (>= 0) o -1 si no es subestación\n\n    // --- agregados del subárbol splay (este nodo + sus descendientes en el splay) ---\n    double sumaKm;\n    int sumaTramos;\n    int maxMarca;\n\n    public Nodo(String etiqueta, double km, int cuentaTramo, int marcaSubestacion) {\n        this.etiqueta = etiqueta;\n        this.km = km;\n        this.cuentaTramo = cuentaTramo;\n        this.marcaSubestacion = marcaSubestacion;\n        actualizar();\n    }\n\n    /**\n     * Recalcula los agregados a partir de los hijos. Se llama cada vez\n     * que cambian los hijos (después de rotar o de cambiar der en access).\n     */\n    void actualizar() {\n        sumaKm = km;\n        sumaTramos = cuentaTramo;\n        maxMarca = marcaSubestacion;\n        if (izq != null) {\n            sumaKm += izq.sumaKm;\n            sumaTramos += izq.sumaTramos;\n            maxMarca = Math.max(maxMarca, izq.maxMarca);\n        }\n        if (der != null) {\n            sumaKm += der.sumaKm;\n            sumaTramos += der.sumaTramos;\n            maxMarca = Math.max(maxMarca, der.maxMarca);\n        }\n    }\n\n    /**\n     * Aplica la marca de inversión pendiente: intercambia los hijos y\n     * pasa la marca a ellos. Invertir un camino (arriba <-> abajo) es lo que\n     * hace makeRoot; hacerlo de forma perezosa cuesta O(1).\n     */\n    void empujar() {\n        if (invertido) {\n            Nodo temporal = izq;\n            izq = der;\n            der = temporal;\n            if (izq != null) {\n                izq.invertido = !izq.invertido;\n            }\n            if (der != null) {\n                der.invertido = !der.invertido;\n            }\n            invertido = false;\n        }\n    }\n\n    /** true si es la raíz de su árbol splay (su padre no lo tiene como hijo). */\n    boolean esRaizSplay() {\n        return padre == null || (padre.izq != this && padre.der != this);\n    }\n}\n", "RedElectrica": "package redluz.modelo;\n\nimport redluz.motor.LinkCutTree;\nimport redluz.motor.Nodo;\n\nimport java.util.ArrayList;\nimport java.util.Collections;\nimport java.util.HashMap;\nimport java.util.LinkedHashMap;\nimport java.util.List;\nimport java.util.Map;\n\n/**\n * La red de RedLuz sobre un Link-Cut Tree.\n *\n * Traduce el lenguaje de la red eléctrica (cliente, tramo, subestación) a\n * operaciones del motor (link, cut, connected, camino):\n *\n *   FUENTE (virtual)\n *     |  enlace virtual (0 km, no cuenta como tramo)\n *     S1 ---[P1-S1 0.8 km]--- P1 ---[P1-C1 0.1 km]--- C1\n *\n *  - FUENTE es un nodo virtual unido a todas las subestaciones.\n *    \"C1 tiene luz\" equivale a connected(C1, FUENTE).\n *  - Cada tramo es un NODO propio del Link-Cut Tree que guarda sus km.\n *    Así la suma de km de un camino es la suma de los nodos del camino.\n *\n * Costo: cada operación hace O(1) llamadas al motor: O(log n) amortizado.\n */\npublic class RedElectrica implements RedDinamica {\n\n    private final LinkCutTree lct = new LinkCutTree();\n    private final Nodo fuente = new Nodo(\"FUENTE\", 0, 0, -1);\n\n    private final Map<String, Nodo> nodos = new HashMap<>();             // id -> nodo del motor\n    private final List<String> subestaciones = new ArrayList<>();         // marca -> id de subestación\n    private final List<String> clientes = new ArrayList<>();              // ids de tipo CLIENTE, en orden de alta\n    private final Map<String, Nodo> nodosTramo = new HashMap<>();        // \"A|B\" -> nodo-tramo\n    private final Map<String, String[]> datosTramo = new LinkedHashMap<>(); // \"A|B\" -> {A, B, km}\n\n    /** Da acceso al motor para activar la traza paso a paso. */\n    public LinkCutTree motor() {\n        return lct;\n    }\n\n    @Override\n    public Resultado agregarNodo(String id, String tipo) {\n        if (id == null || id.isEmpty() || id.contains(\"|\") || !Tipos.esValido(tipo)) {   // \"|\" se usa en la clave del tramo\n            return Resultado.DATO_INVALIDO;\n        }\n        if (nodos.containsKey(id)) {\n            return Resultado.YA_EXISTE;\n        }\n        boolean esSubestacion = tipo.equals(Tipos.SUBESTACION);\n        int marca = esSubestacion ? subestaciones.size() : -1;\n        Nodo nodo = new Nodo(id, 0, 0, marca);\n        nodos.put(id, nodo);\n        if (tipo.equals(Tipos.CLIENTE)) {\n            clientes.add(id);\n        }\n        if (esSubestacion) {\n            subestaciones.add(id);\n            Nodo enlace = new Nodo(\"FUENTE-\" + id, 0, 0, -1);   // 0 km y no cuenta como tramo\n            lct.link(enlace, fuente);\n            lct.link(nodo, enlace);\n        }\n        return Resultado.OK;\n    }\n\n    @Override\n    public Resultado conectar(String a, String b, double km) {\n        Nodo na = nodos.get(a);\n        Nodo nb = nodos.get(b);\n        if (na == null || nb == null) {\n            return Resultado.NODO_DESCONOCIDO;\n        }\n        if (a.equals(b) || !(km > 0)) {\n            return Resultado.DATO_INVALIDO;\n        }\n        String clave = clave(a, b);\n        if (nodosTramo.containsKey(clave)) {\n            return Resultado.YA_EXISTE;\n        }\n        if (lct.connected(na, nb)) {\n            return Resultado.ANILLO;            // ya hay un camino: el tramo cerraría un anillo\n        }\n        Nodo tramo = new Nodo(a + \"-\" + b, km, 1, -1);\n        lct.link(na, tramo);                    // a - tramo\n        lct.link(tramo, nb);                    // tramo - b\n        nodosTramo.put(clave, tramo);\n        datosTramo.put(clave, new String[] {a, b, String.valueOf(km)});\n        return Resultado.OK;\n    }\n\n    @Override\n    public Resultado cortar(String a, String b) {\n        Nodo na = nodos.get(a);\n        Nodo nb = nodos.get(b);\n        if (na == null || nb == null) {\n            return Resultado.NODO_DESCONOCIDO;\n        }\n        String clave = clave(a, b);\n        Nodo tramo = nodosTramo.remove(clave);\n        if (tramo == null) {\n            return Resultado.NO_EXISTE;\n        }\n        datosTramo.remove(clave);\n        lct.cut(na, tramo);                     // se quitan las dos aristas del nodo-tramo\n        lct.cut(tramo, nb);\n        return Resultado.OK;\n    }\n\n    @Override\n    public boolean tieneLuz(String id) {\n        Nodo nodo = nodos.get(id);\n        return nodo != null && lct.connected(nodo, fuente);\n    }\n\n    /**\n     * Dos nodos con luz están en la misma zona si los alimenta la misma\n     * subestación (todas las zonas se tocan en FUENTE, que es virtual).\n     * Si alguno no tiene luz, basta con preguntar si están conectados.\n     */\n    @Override\n    public boolean mismaZona(String a, String b) {\n        Nodo na = nodos.get(a);\n        Nodo nb = nodos.get(b);\n        if (na == null || nb == null) {\n            return false;\n        }\n        if (tieneLuz(a) && tieneLuz(b)) {\n            return ruta(a).subestacion.equals(ruta(b).subestacion);\n        }\n        return lct.connected(na, nb);\n    }\n\n    /**\n     * makeRoot(FUENTE) + access(nodo) deja en un solo splay el camino\n     * FUENTE -> ... -> subestación -> ... -> nodo. Sus agregados dan:\n     *  - sumaKm: km totales;  - sumaTramos: tramos reales;\n     *  - maxMarca: la única subestación del camino.\n     */\n    @Override\n    public Ruta ruta(String id) {\n        if (!tieneLuz(id)) {\n            return null;\n        }\n        Nodo camino = lct.camino(fuente, nodos.get(id));\n        String subestacion = subestaciones.get(lct.maxMarca(camino));\n        return new Ruta(subestacion, lct.sumaKm(camino), lct.sumaTramos(camino));\n    }\n\n    /** Una consulta connected por cliente: O(c log n) amortizado. */\n    @Override\n    public List<String> clientesSinLuz() {\n        List<String> sinLuz = new ArrayList<>();\n        for (String id : clientes) {\n            if (!tieneLuz(id)) {\n                sinLuz.add(id);\n            }\n        }\n        Collections.sort(sinLuz);               // mismo orden que RedIngenua\n        return sinLuz;\n    }\n\n    @Override\n    public boolean existeNodo(String id) {\n        return nodos.containsKey(id);\n    }\n\n    @Override\n    public int numeroNodos() {\n        return nodos.size();\n    }\n\n    @Override\n    public List<String[]> tramos() {\n        return new ArrayList<>(datosTramo.values());\n    }\n\n    /** Clave única del tramo sin importar el orden: \"A|B\" == \"B|A\". */\n    static String clave(String a, String b) {\n        return (a.compareTo(b) < 0) ? a + \"|\" + b : b + \"|\" + a;\n    }\n}\n"}, "escenarios": [{"id": "magdalena", "nombre": "Magdalena del Mar · cortes programados (caso real)", "nodos": "id,tipo,latitud,longitud\nS_SIM,SUBESTACION,-12.0940000,-77.0700000\nP_A01,POSTE,-12.0933000,-77.0691000\nC_A01_1,CLIENTE,-12.0933000,-77.0688600\nC_A01_2,CLIENTE,-12.0933000,-77.0686200\nP_A02,POSTE,-12.0926000,-77.0691000\nC_A02_1,CLIENTE,-12.0926000,-77.0688600\nC_A02_2,CLIENTE,-12.0926000,-77.0686200\nP_A03,POSTE,-12.0919000,-77.0691000\nC_A03_1,CLIENTE,-12.0919000,-77.0688600\nC_A03_2,CLIENTE,-12.0919000,-77.0686200\nP_A04,POSTE,-12.0912000,-77.0691000\nC_A04_1,CLIENTE,-12.0912000,-77.0688600\nC_A04_2,CLIENTE,-12.0912000,-77.0686200\nP_A05,POSTE,-12.0905000,-77.0691000\nC_A05_1,CLIENTE,-12.0905000,-77.0688600\nC_A05_2,CLIENTE,-12.0905000,-77.0686200\nP_A06,POSTE,-12.0898000,-77.0691000\nC_A06_1,CLIENTE,-12.0898000,-77.0688600\nC_A06_2,CLIENTE,-12.0898000,-77.0686200\nP_A07,POSTE,-12.0891000,-77.0691000\nC_A07_1,CLIENTE,-12.0891000,-77.0688600\nC_A07_2,CLIENTE,-12.0891000,-77.0686200\nP_A08,POSTE,-12.0884000,-77.0691000\nC_A08_1,CLIENTE,-12.0884000,-77.0688600\nC_A08_2,CLIENTE,-12.0884000,-77.0686200\nP_B01,POSTE,-12.0933000,-77.0709000\nC_B01_1,CLIENTE,-12.0933000,-77.0711400\nC_B01_2,CLIENTE,-12.0933000,-77.0713800\nP_B02,POSTE,-12.0926000,-77.0709000\nC_B02_1,CLIENTE,-12.0926000,-77.0711400\nC_B02_2,CLIENTE,-12.0926000,-77.0713800\nP_B03,POSTE,-12.0919000,-77.0709000\nC_B03_1,CLIENTE,-12.0919000,-77.0711400\nC_B03_2,CLIENTE,-12.0919000,-77.0713800\nP_B04,POSTE,-12.0912000,-77.0709000\nC_B04_1,CLIENTE,-12.0912000,-77.0711400\nC_B04_2,CLIENTE,-12.0912000,-77.0713800\nP_B05,POSTE,-12.0905000,-77.0709000\nC_B05_1,CLIENTE,-12.0905000,-77.0711400\nC_B05_2,CLIENTE,-12.0905000,-77.0713800\nP_B06,POSTE,-12.0898000,-77.0709000\nC_B06_1,CLIENTE,-12.0898000,-77.0711400\nC_B06_2,CLIENTE,-12.0898000,-77.0713800\nP_B07,POSTE,-12.0891000,-77.0709000\nC_B07_1,CLIENTE,-12.0891000,-77.0711400\nC_B07_2,CLIENTE,-12.0891000,-77.0713800\nP_B08,POSTE,-12.0884000,-77.0709000\nC_B08_1,CLIENTE,-12.0884000,-77.0711400\nC_B08_2,CLIENTE,-12.0884000,-77.0713800\n", "tramos": "origen,destino,km\nS_SIM,P_A01,\nP_A01,C_A01_1,\nP_A01,C_A01_2,\nP_A01,P_A02,\nP_A02,C_A02_1,\nP_A02,C_A02_2,\nP_A02,P_A03,\nP_A03,C_A03_1,\nP_A03,C_A03_2,\nP_A03,P_A04,\nP_A04,C_A04_1,\nP_A04,C_A04_2,\nP_A04,P_A05,\nP_A05,C_A05_1,\nP_A05,C_A05_2,\nP_A05,P_A06,\nP_A06,C_A06_1,\nP_A06,C_A06_2,\nP_A06,P_A07,\nP_A07,C_A07_1,\nP_A07,C_A07_2,\nP_A07,P_A08,\nP_A08,C_A08_1,\nP_A08,C_A08_2,\nS_SIM,P_B01,\nP_B01,C_B01_1,\nP_B01,C_B01_2,\nP_B01,P_B02,\nP_B02,C_B02_1,\nP_B02,C_B02_2,\nP_B02,P_B03,\nP_B03,C_B03_1,\nP_B03,C_B03_2,\nP_B03,P_B04,\nP_B04,C_B04_1,\nP_B04,C_B04_2,\nP_B04,P_B05,\nP_B05,C_B05_1,\nP_B05,C_B05_2,\nP_B05,P_B06,\nP_B06,C_B06_1,\nP_B06,C_B06_2,\nP_B06,P_B07,\nP_B07,C_B07_1,\nP_B07,C_B07_2,\nP_B07,P_B08,\nP_B08,C_B08_1,\nP_B08,C_B08_2,\n", "eventos": "evento,a,b,km,nota\nCORTAR,P_A02,P_A03,,Corte programado 16/11/2026 13:30-15:00 (Pluz Energía) - simulación\nAFECTADOS,,,,\nLUZ,C_A04_1,,,\nRUTA,C_A04_1,,,\nCORTAR,P_B04,P_B05,,Corte programado 16/11/2026 14:30-16:00 (Pluz Energía) - simulación\nAFECTADOS,,,,\nLUZ,C_B06_1,,,\nRUTA,C_B06_1,,,\nCONECTAR,P_A02,P_A03,0.07783645,Reposición de escenario A según fin de ventana anunciada - simulación\nAFECTADOS,,,,\nLUZ,C_A04_1,,,\nRUTA,C_A04_1,,,\nCONECTAR,P_B04,P_B05,0.07783645,Reposición de escenario B según fin de ventana anunciada - simulación\nAFECTADOS,,,,\nLUZ,C_B06_1,,,\nRUTA,C_B06_1,,,\n", "descripcion": "Avisos reales de Pluz Energía del 16/11/2026 (ventanas A 13:30–15:00 y B 14:30–16:00). La red es modelada: 1 subestación, 2 alimentadores, 16 postes y 32 clientes. Esperado en AFECTADOS: 12, 20, 8 y 0."}, {"id": "ejemplo", "nombre": "Red de ejemplo de la v1 (16 nodos, 2 subestaciones)", "nodos": "id,tipo\nS1,SUBESTACION\nS2,SUBESTACION\nP1,POSTE\nP2,POSTE\nP3,POSTE\nP4,POSTE\nP5,POSTE\nP6,POSTE\nC1,CLIENTE\nC2,CLIENTE\nC3,CLIENTE\nC4,CLIENTE\nC5,CLIENTE\nC6,CLIENTE\nC7,CLIENTE\nC8,CLIENTE\n", "tramos": "origen,destino,km\nS1,P1,0.8\nP1,P2,0.5\nP2,C1,0.1\nP2,C2,0.15\nP1,P3,0.6\nP3,C3,0.2\nP3,C4,0.1\nS2,P4,1.2\nP4,P5,0.4\nP5,C5,0.1\nP5,C6,0.3\nP4,P6,0.7\nP6,C7,0.2\n", "eventos": "evento,a,b,km\nLUZ,C1,,\nRUTA,C1,,\nCORTAR,P1,P2,\nLUZ,C1,,\nLUZ,C2,,\nCONECTAR,C3,C1,0.3\nLUZ,C1,,\nRUTA,C1,,\nCONECTAR,C1,P2,0.2\nCONECTAR,C4,C5,0.9\nLUZ,C8,,\nCONECTAR,P6,C8,0.25\nRUTA,C8,,\nZONA,C1,C8,\nCORTAR,S2,P4,\nLUZ,C8,,\nCORTAR,S2,P4,\nLUZ,C9,,\n", "descripcion": "Los mismos datos/nodos.csv, tramos.csv y eventos.csv de la v1 en Java. Incluye un anillo rechazado, un tramo repetido y un nodo que no existe (C9)."}, {"id": "respaldo", "nombre": "Respaldo entre 3 subestaciones", "nodos": "id,tipo,latitud,longitud\nS1,SUBESTACION,-12.0700000,-77.0450000\nS2,SUBESTACION,-12.0700000,-77.0270000\nS3,SUBESTACION,-12.0595000,-77.0360000\nP11,POSTE,-12.0700000,-77.0429000\nC11,CLIENTE,-12.0718000,-77.0429000\nP12,POSTE,-12.0700000,-77.0408000\nC12,CLIENTE,-12.0718000,-77.0408000\nP13,POSTE,-12.0700000,-77.0387000\nC13,CLIENTE,-12.0718000,-77.0387000\nP14,POSTE,-12.0700000,-77.0366000\nC14,CLIENTE,-12.0718000,-77.0366000\nP21,POSTE,-12.0700000,-77.0291000\nC21,CLIENTE,-12.0718000,-77.0291000\nP22,POSTE,-12.0700000,-77.0312000\nC22,CLIENTE,-12.0718000,-77.0312000\nP23,POSTE,-12.0700000,-77.0333000\nC23,CLIENTE,-12.0718000,-77.0333000\nP31,POSTE,-12.0619000,-77.0360000\nC31,CLIENTE,-12.0619000,-77.0342000\nP32,POSTE,-12.0643000,-77.0360000\nC32,CLIENTE,-12.0643000,-77.0342000\nP33,POSTE,-12.0667000,-77.0360000\nC33,CLIENTE,-12.0667000,-77.0342000\n", "tramos": "origen,destino,km\nS1,P11,\nP11,C11,\nP11,P12,\nP12,C12,\nP12,P13,\nP13,C13,\nP13,P14,\nP14,C14,\nS2,P21,\nP21,C21,\nP21,P22,\nP22,C22,\nP22,P23,\nP23,C23,\nS3,P31,\nP31,C31,\nP31,P32,\nP32,C32,\nP32,P33,\nP33,C33,\n", "eventos": "evento,a,b,km,nota\nAFECTADOS,,,,Estado inicial: todo con luz\nCORTAR,P11,P12,,Falla en el alimentador 1\nAFECTADOS,,,,Quedan sin luz C12 C13 C14\nCONECTAR,P14,P23,0.359,Respaldo: se cierra el tramo P14-P23 hacia S2\nRUTA,C13,,,Ahora C13 se alimenta desde S2\nAFECTADOS,,,,Todos recuperan la luz\nCONECTAR,P13,P33,0.47,Segundo respaldo hacia S3: cerraría un anillo\nCONECTAR,P11,P12,0.228,Reparar sin abrir el respaldo: también cerraría un anillo\nCORTAR,P14,P23,,Se abre el respaldo\nCONECTAR,P11,P12,0.228,Se repara la falla\nZONA,C11,C13,,C11 y C13 vuelven a la zona de S1\nZONA,C13,C21,,C21 sigue en la zona de S2\n", "descripcion": "Una falla deja sin luz a C12–C14; se cierra el tramo de respaldo P14–P23 y pasan a la zona de S2. Luego se ve por qué otros cierres se rechazan (anillo)."}, {"id": "ciudad", "nombre": "Ciudad generada (393 nodos, 4 subestaciones)", "nodos": "id,tipo,latitud,longitud\nS_N,SUBESTACION,-12.0482000,-77.0282000\nS_E,SUBESTACION,-12.0482000,-77.0165000\nS_O,SUBESTACION,-12.0401000,-77.0282000\nS_S,SUBESTACION,-12.0401000,-77.0165000\nP0000,POSTE,-12.0500000,-77.0300000\nP0100,POSTE,-12.0500000,-77.0291000\nP0200,POSTE,-12.0500000,-77.0282000\nP0300,POSTE,-12.0500000,-77.0273000\nP0400,POSTE,-12.0500000,-77.0264000\nP0500,POSTE,-12.0500000,-77.0255000\nP0600,POSTE,-12.0500000,-77.0246000\nP0700,POSTE,-12.0500000,-77.0237000\nP0800,POSTE,-12.0500000,-77.0228000\nP0900,POSTE,-12.0500000,-77.0219000\nP1000,POSTE,-12.0500000,-77.0210000\nP1100,POSTE,-12.0500000,-77.0201000\nP1200,POSTE,-12.0500000,-77.0192000\nP1300,POSTE,-12.0500000,-77.0183000\nP1400,POSTE,-12.0500000,-77.0174000\nP1500,POSTE,-12.0500000,-77.0165000\nP1600,POSTE,-12.0500000,-77.0156000\nP1700,POSTE,-12.0500000,-77.0147000\nP0001,POSTE,-12.0491000,-77.0300000\nP0101,POSTE,-12.0491000,-77.0291000\nP0201,POSTE,-12.0491000,-77.0282000\nP0301,POSTE,-12.0491000,-77.0273000\nP0401,POSTE,-12.0491000,-77.0264000\nP0501,POSTE,-12.0491000,-77.0255000\nP0601,POSTE,-12.0491000,-77.0246000\nP0701,POSTE,-12.0491000,-77.0237000\nP0801,POSTE,-12.0491000,-77.0228000\nP0901,POSTE,-12.0491000,-77.0219000\nP1001,POSTE,-12.0491000,-77.0210000\nP1101,POSTE,-12.0491000,-77.0201000\nP1201,POSTE,-12.0491000,-77.0192000\nP1301,POSTE,-12.0491000,-77.0183000\nP1401,POSTE,-12.0491000,-77.0174000\nP1501,POSTE,-12.0491000,-77.0165000\nP1601,POSTE,-12.0491000,-77.0156000\nP1701,POSTE,-12.0491000,-77.0147000\nP0002,POSTE,-12.0482000,-77.0300000\nP0102,POSTE,-12.0482000,-77.0291000\nP0302,POSTE,-12.0482000,-77.0273000\nP0402,POSTE,-12.0482000,-77.0264000\nP0502,POSTE,-12.0482000,-77.0255000\nP0602,POSTE,-12.0482000,-77.0246000\nP0702,POSTE,-12.0482000,-77.0237000\nP0802,POSTE,-12.0482000,-77.0228000\nP0902,POSTE,-12.0482000,-77.0219000\nP1002,POSTE,-12.0482000,-77.0210000\nP1102,POSTE,-12.0482000,-77.0201000\nP1202,POSTE,-12.0482000,-77.0192000\nP1302,POSTE,-12.0482000,-77.0183000\nP1402,POSTE,-12.0482000,-77.0174000\nP1602,POSTE,-12.0482000,-77.0156000\nP1702,POSTE,-12.0482000,-77.0147000\nP0003,POSTE,-12.0473000,-77.0300000\nP0103,POSTE,-12.0473000,-77.0291000\nP0203,POSTE,-12.0473000,-77.0282000\nP0303,POSTE,-12.0473000,-77.0273000\nP0403,POSTE,-12.0473000,-77.0264000\nP0503,POSTE,-12.0473000,-77.0255000\nP0603,POSTE,-12.0473000,-77.0246000\nP0703,POSTE,-12.0473000,-77.0237000\nP0803,POSTE,-12.0473000,-77.0228000\nP0903,POSTE,-12.0473000,-77.0219000\nP1003,POSTE,-12.0473000,-77.0210000\nP1103,POSTE,-12.0473000,-77.0201000\nP1203,POSTE,-12.0473000,-77.0192000\nP1303,POSTE,-12.0473000,-77.0183000\nP1403,POSTE,-12.0473000,-77.0174000\nP1503,POSTE,-12.0473000,-77.0165000\nP1603,POSTE,-12.0473000,-77.0156000\nP1703,POSTE,-12.0473000,-77.0147000\nP0004,POSTE,-12.0464000,-77.0300000\nP0104,POSTE,-12.0464000,-77.0291000\nP0204,POSTE,-12.0464000,-77.0282000\nP0304,POSTE,-12.0464000,-77.0273000\nP0404,POSTE,-12.0464000,-77.0264000\nP0504,POSTE,-12.0464000,-77.0255000\nP0604,POSTE,-12.0464000,-77.0246000\nP0704,POSTE,-12.0464000,-77.0237000\nP0804,POSTE,-12.0464000,-77.0228000\nP0904,POSTE,-12.0464000,-77.0219000\nP1004,POSTE,-12.0464000,-77.0210000\nP1104,POSTE,-12.0464000,-77.0201000\nP1204,POSTE,-12.0464000,-77.0192000\nP1304,POSTE,-12.0464000,-77.0183000\nP1404,POSTE,-12.0464000,-77.0174000\nP1504,POSTE,-12.0464000,-77.0165000\nP1604,POSTE,-12.0464000,-77.0156000\nP1704,POSTE,-12.0464000,-77.0147000\nP0005,POSTE,-12.0455000,-77.0300000\nP0105,POSTE,-12.0455000,-77.0291000\nP0205,POSTE,-12.0455000,-77.0282000\nP0305,POSTE,-12.0455000,-77.0273000\nP0405,POSTE,-12.0455000,-77.0264000\nP0505,POSTE,-12.0455000,-77.0255000\nP0605,POSTE,-12.0455000,-77.0246000\nP0705,POSTE,-12.0455000,-77.0237000\nP0805,POSTE,-12.0455000,-77.0228000\nP0905,POSTE,-12.0455000,-77.0219000\nP1005,POSTE,-12.0455000,-77.0210000\nP1105,POSTE,-12.0455000,-77.0201000\nP1205,POSTE,-12.0455000,-77.0192000\nP1305,POSTE,-12.0455000,-77.0183000\nP1405,POSTE,-12.0455000,-77.0174000\nP1505,POSTE,-12.0455000,-77.0165000\nP1605,POSTE,-12.0455000,-77.0156000\nP1705,POSTE,-12.0455000,-77.0147000\nP0006,POSTE,-12.0446000,-77.0300000\nP0106,POSTE,-12.0446000,-77.0291000\nP0206,POSTE,-12.0446000,-77.0282000\nP0306,POSTE,-12.0446000,-77.0273000\nP0406,POSTE,-12.0446000,-77.0264000\nP0506,POSTE,-12.0446000,-77.0255000\nP0606,POSTE,-12.0446000,-77.0246000\nP0706,POSTE,-12.0446000,-77.0237000\nP0806,POSTE,-12.0446000,-77.0228000\nP0906,POSTE,-12.0446000,-77.0219000\nP1006,POSTE,-12.0446000,-77.0210000\nP1106,POSTE,-12.0446000,-77.0201000\nP1206,POSTE,-12.0446000,-77.0192000\nP1306,POSTE,-12.0446000,-77.0183000\nP1406,POSTE,-12.0446000,-77.0174000\nP1506,POSTE,-12.0446000,-77.0165000\nP1606,POSTE,-12.0446000,-77.0156000\nP1706,POSTE,-12.0446000,-77.0147000\nP0007,POSTE,-12.0437000,-77.0300000\nP0107,POSTE,-12.0437000,-77.0291000\nP0207,POSTE,-12.0437000,-77.0282000\nP0307,POSTE,-12.0437000,-77.0273000\nP0407,POSTE,-12.0437000,-77.0264000\nP0507,POSTE,-12.0437000,-77.0255000\nP0607,POSTE,-12.0437000,-77.0246000\nP0707,POSTE,-12.0437000,-77.0237000\nP0807,POSTE,-12.0437000,-77.0228000\nP0907,POSTE,-12.0437000,-77.0219000\nP1007,POSTE,-12.0437000,-77.0210000\nP1107,POSTE,-12.0437000,-77.0201000\nP1207,POSTE,-12.0437000,-77.0192000\nP1307,POSTE,-12.0437000,-77.0183000\nP1407,POSTE,-12.0437000,-77.0174000\nP1507,POSTE,-12.0437000,-77.0165000\nP1607,POSTE,-12.0437000,-77.0156000\nP1707,POSTE,-12.0437000,-77.0147000\nP0008,POSTE,-12.0428000,-77.0300000\nP0108,POSTE,-12.0428000,-77.0291000\nP0208,POSTE,-12.0428000,-77.0282000\nP0308,POSTE,-12.0428000,-77.0273000\nP0408,POSTE,-12.0428000,-77.0264000\nP0508,POSTE,-12.0428000,-77.0255000\nP0608,POSTE,-12.0428000,-77.0246000\nP0708,POSTE,-12.0428000,-77.0237000\nP0808,POSTE,-12.0428000,-77.0228000\nP0908,POSTE,-12.0428000,-77.0219000\nP1008,POSTE,-12.0428000,-77.0210000\nP1108,POSTE,-12.0428000,-77.0201000\nP1208,POSTE,-12.0428000,-77.0192000\nP1308,POSTE,-12.0428000,-77.0183000\nP1408,POSTE,-12.0428000,-77.0174000\nP1508,POSTE,-12.0428000,-77.0165000\nP1608,POSTE,-12.0428000,-77.0156000\nP1708,POSTE,-12.0428000,-77.0147000\nP0009,POSTE,-12.0419000,-77.0300000\nP0109,POSTE,-12.0419000,-77.0291000\nP0209,POSTE,-12.0419000,-77.0282000\nP0309,POSTE,-12.0419000,-77.0273000\nP0409,POSTE,-12.0419000,-77.0264000\nP0509,POSTE,-12.0419000,-77.0255000\nP0609,POSTE,-12.0419000,-77.0246000\nP0709,POSTE,-12.0419000,-77.0237000\nP0809,POSTE,-12.0419000,-77.0228000\nP0909,POSTE,-12.0419000,-77.0219000\nP1009,POSTE,-12.0419000,-77.0210000\nP1109,POSTE,-12.0419000,-77.0201000\nP1209,POSTE,-12.0419000,-77.0192000\nP1309,POSTE,-12.0419000,-77.0183000\nP1409,POSTE,-12.0419000,-77.0174000\nP1509,POSTE,-12.0419000,-77.0165000\nP1609,POSTE,-12.0419000,-77.0156000\nP1709,POSTE,-12.0419000,-77.0147000\nP0010,POSTE,-12.0410000,-77.0300000\nP0110,POSTE,-12.0410000,-77.0291000\nP0210,POSTE,-12.0410000,-77.0282000\nP0310,POSTE,-12.0410000,-77.0273000\nP0410,POSTE,-12.0410000,-77.0264000\nP0510,POSTE,-12.0410000,-77.0255000\nP0610,POSTE,-12.0410000,-77.0246000\nP0710,POSTE,-12.0410000,-77.0237000\nP0810,POSTE,-12.0410000,-77.0228000\nP0910,POSTE,-12.0410000,-77.0219000\nP1010,POSTE,-12.0410000,-77.0210000\nP1110,POSTE,-12.0410000,-77.0201000\nP1210,POSTE,-12.0410000,-77.0192000\nP1310,POSTE,-12.0410000,-77.0183000\nP1410,POSTE,-12.0410000,-77.0174000\nP1510,POSTE,-12.0410000,-77.0165000\nP1610,POSTE,-12.0410000,-77.0156000\nP1710,POSTE,-12.0410000,-77.0147000\nP0011,POSTE,-12.0401000,-77.0300000\nP0111,POSTE,-12.0401000,-77.0291000\nP0311,POSTE,-12.0401000,-77.0273000\nP0411,POSTE,-12.0401000,-77.0264000\nP0511,POSTE,-12.0401000,-77.0255000\nP0611,POSTE,-12.0401000,-77.0246000\nP0711,POSTE,-12.0401000,-77.0237000\nP0811,POSTE,-12.0401000,-77.0228000\nP0911,POSTE,-12.0401000,-77.0219000\nP1011,POSTE,-12.0401000,-77.0210000\nP1111,POSTE,-12.0401000,-77.0201000\nP1211,POSTE,-12.0401000,-77.0192000\nP1311,POSTE,-12.0401000,-77.0183000\nP1411,POSTE,-12.0401000,-77.0174000\nP1611,POSTE,-12.0401000,-77.0156000\nP1711,POSTE,-12.0401000,-77.0147000\nP0012,POSTE,-12.0392000,-77.0300000\nP0112,POSTE,-12.0392000,-77.0291000\nP0212,POSTE,-12.0392000,-77.0282000\nP0312,POSTE,-12.0392000,-77.0273000\nP0412,POSTE,-12.0392000,-77.0264000\nP0512,POSTE,-12.0392000,-77.0255000\nP0612,POSTE,-12.0392000,-77.0246000\nP0712,POSTE,-12.0392000,-77.0237000\nP0812,POSTE,-12.0392000,-77.0228000\nP0912,POSTE,-12.0392000,-77.0219000\nP1012,POSTE,-12.0392000,-77.0210000\nP1112,POSTE,-12.0392000,-77.0201000\nP1212,POSTE,-12.0392000,-77.0192000\nP1312,POSTE,-12.0392000,-77.0183000\nP1412,POSTE,-12.0392000,-77.0174000\nP1512,POSTE,-12.0392000,-77.0165000\nP1612,POSTE,-12.0392000,-77.0156000\nP1712,POSTE,-12.0392000,-77.0147000\nP0013,POSTE,-12.0383000,-77.0300000\nP0113,POSTE,-12.0383000,-77.0291000\nP0213,POSTE,-12.0383000,-77.0282000\nP0313,POSTE,-12.0383000,-77.0273000\nP0413,POSTE,-12.0383000,-77.0264000\nP0513,POSTE,-12.0383000,-77.0255000\nP0613,POSTE,-12.0383000,-77.0246000\nP0713,POSTE,-12.0383000,-77.0237000\nP0813,POSTE,-12.0383000,-77.0228000\nP0913,POSTE,-12.0383000,-77.0219000\nP1013,POSTE,-12.0383000,-77.0210000\nP1113,POSTE,-12.0383000,-77.0201000\nP1213,POSTE,-12.0383000,-77.0192000\nP1313,POSTE,-12.0383000,-77.0183000\nP1413,POSTE,-12.0383000,-77.0174000\nP1513,POSTE,-12.0383000,-77.0165000\nP1613,POSTE,-12.0383000,-77.0156000\nP1713,POSTE,-12.0383000,-77.0147000\nC0000,CLIENTE,-12.0497300,-77.0296850\nC0100,CLIENTE,-12.0497300,-77.0287850\nC0300,CLIENTE,-12.0497300,-77.0269850\nC0400,CLIENTE,-12.0497300,-77.0260850\nC0700,CLIENTE,-12.0497300,-77.0233850\nC1000,CLIENTE,-12.0497300,-77.0206850\nC1200,CLIENTE,-12.0497300,-77.0188850\nC1300,CLIENTE,-12.0497300,-77.0179850\nC1400,CLIENTE,-12.0497300,-77.0170850\nC1500,CLIENTE,-12.0497300,-77.0161850\nC1600,CLIENTE,-12.0497300,-77.0152850\nC1700,CLIENTE,-12.0497300,-77.0143850\nC0101,CLIENTE,-12.0488300,-77.0287850\nC0301,CLIENTE,-12.0488300,-77.0269850\nC0401,CLIENTE,-12.0488300,-77.0260850\nC0501,CLIENTE,-12.0488300,-77.0251850\nC0701,CLIENTE,-12.0488300,-77.0233850\nC1001,CLIENTE,-12.0488300,-77.0206850\nC1101,CLIENTE,-12.0488300,-77.0197850\nC1201,CLIENTE,-12.0488300,-77.0188850\nC1601,CLIENTE,-12.0488300,-77.0152850\nC1701,CLIENTE,-12.0488300,-77.0143850\nC0302,CLIENTE,-12.0479300,-77.0269850\nC0502,CLIENTE,-12.0479300,-77.0251850\nC0702,CLIENTE,-12.0479300,-77.0233850\nC0902,CLIENTE,-12.0479300,-77.0215850\nC1302,CLIENTE,-12.0479300,-77.0179850\nC1602,CLIENTE,-12.0479300,-77.0152850\nC0003,CLIENTE,-12.0470300,-77.0296850\nC0103,CLIENTE,-12.0470300,-77.0287850\nC0203,CLIENTE,-12.0470300,-77.0278850\nC0803,CLIENTE,-12.0470300,-77.0224850\nC1003,CLIENTE,-12.0470300,-77.0206850\nC1103,CLIENTE,-12.0470300,-77.0197850\nC1303,CLIENTE,-12.0470300,-77.0179850\nC1403,CLIENTE,-12.0470300,-77.0170850\nC1503,CLIENTE,-12.0470300,-77.0161850\nC0004,CLIENTE,-12.0461300,-77.0296850\nC0304,CLIENTE,-12.0461300,-77.0269850\nC0404,CLIENTE,-12.0461300,-77.0260850\nC0504,CLIENTE,-12.0461300,-77.0251850\nC0604,CLIENTE,-12.0461300,-77.0242850\nC0704,CLIENTE,-12.0461300,-77.0233850\nC0904,CLIENTE,-12.0461300,-77.0215850\nC1204,CLIENTE,-12.0461300,-77.0188850\nC1404,CLIENTE,-12.0461300,-77.0170850\nC1504,CLIENTE,-12.0461300,-77.0161850\nC1604,CLIENTE,-12.0461300,-77.0152850\nC1704,CLIENTE,-12.0461300,-77.0143850\nC0305,CLIENTE,-12.0452300,-77.0269850\nC0405,CLIENTE,-12.0452300,-77.0260850\nC0605,CLIENTE,-12.0452300,-77.0242850\nC0705,CLIENTE,-12.0452300,-77.0233850\nC0905,CLIENTE,-12.0452300,-77.0215850\nC1205,CLIENTE,-12.0452300,-77.0188850\nC1305,CLIENTE,-12.0452300,-77.0179850\nC1405,CLIENTE,-12.0452300,-77.0170850\nC1605,CLIENTE,-12.0452300,-77.0152850\nC0106,CLIENTE,-12.0443300,-77.0287850\nC0306,CLIENTE,-12.0443300,-77.0269850\nC0506,CLIENTE,-12.0443300,-77.0251850\nC0606,CLIENTE,-12.0443300,-77.0242850\nC0706,CLIENTE,-12.0443300,-77.0233850\nC0806,CLIENTE,-12.0443300,-77.0224850\nC0906,CLIENTE,-12.0443300,-77.0215850\nC1006,CLIENTE,-12.0443300,-77.0206850\nC1206,CLIENTE,-12.0443300,-77.0188850\nC1306,CLIENTE,-12.0443300,-77.0179850\nC1406,CLIENTE,-12.0443300,-77.0170850\nC1606,CLIENTE,-12.0443300,-77.0152850\nC1706,CLIENTE,-12.0443300,-77.0143850\nC0007,CLIENTE,-12.0434300,-77.0296850\nC0307,CLIENTE,-12.0434300,-77.0269850\nC0607,CLIENTE,-12.0434300,-77.0242850\nC1307,CLIENTE,-12.0434300,-77.0179850\nC1607,CLIENTE,-12.0434300,-77.0152850\nC0308,CLIENTE,-12.0425300,-77.0269850\nC0708,CLIENTE,-12.0425300,-77.0233850\nC1008,CLIENTE,-12.0425300,-77.0206850\nC1108,CLIENTE,-12.0425300,-77.0197850\nC1208,CLIENTE,-12.0425300,-77.0188850\nC1308,CLIENTE,-12.0425300,-77.0179850\nC1508,CLIENTE,-12.0425300,-77.0161850\nC1708,CLIENTE,-12.0425300,-77.0143850\nC0109,CLIENTE,-12.0416300,-77.0287850\nC0409,CLIENTE,-12.0416300,-77.0260850\nC0509,CLIENTE,-12.0416300,-77.0251850\nC0609,CLIENTE,-12.0416300,-77.0242850\nC0709,CLIENTE,-12.0416300,-77.0233850\nC0909,CLIENTE,-12.0416300,-77.0215850\nC1009,CLIENTE,-12.0416300,-77.0206850\nC1109,CLIENTE,-12.0416300,-77.0197850\nC1209,CLIENTE,-12.0416300,-77.0188850\nC1409,CLIENTE,-12.0416300,-77.0170850\nC1509,CLIENTE,-12.0416300,-77.0161850\nC1609,CLIENTE,-12.0416300,-77.0152850\nC1709,CLIENTE,-12.0416300,-77.0143850\nC0010,CLIENTE,-12.0407300,-77.0296850\nC0210,CLIENTE,-12.0407300,-77.0278850\nC0310,CLIENTE,-12.0407300,-77.0269850\nC0410,CLIENTE,-12.0407300,-77.0260850\nC0510,CLIENTE,-12.0407300,-77.0251850\nC0910,CLIENTE,-12.0407300,-77.0215850\nC1010,CLIENTE,-12.0407300,-77.0206850\nC1310,CLIENTE,-12.0407300,-77.0179850\nC1610,CLIENTE,-12.0407300,-77.0152850\nC1710,CLIENTE,-12.0407300,-77.0143850\nC0011,CLIENTE,-12.0398300,-77.0296850\nC0111,CLIENTE,-12.0398300,-77.0287850\nC0311,CLIENTE,-12.0398300,-77.0269850\nC1011,CLIENTE,-12.0398300,-77.0206850\nC1111,CLIENTE,-12.0398300,-77.0197850\nC1211,CLIENTE,-12.0398300,-77.0188850\nC1411,CLIENTE,-12.0398300,-77.0170850\nC1611,CLIENTE,-12.0398300,-77.0152850\nC1711,CLIENTE,-12.0398300,-77.0143850\nC0012,CLIENTE,-12.0389300,-77.0296850\nC0112,CLIENTE,-12.0389300,-77.0287850\nC0212,CLIENTE,-12.0389300,-77.0278850\nC0312,CLIENTE,-12.0389300,-77.0269850\nC0512,CLIENTE,-12.0389300,-77.0251850\nC0612,CLIENTE,-12.0389300,-77.0242850\nC0712,CLIENTE,-12.0389300,-77.0233850\nC0812,CLIENTE,-12.0389300,-77.0224850\nC1012,CLIENTE,-12.0389300,-77.0206850\nC1112,CLIENTE,-12.0389300,-77.0197850\nC1312,CLIENTE,-12.0389300,-77.0179850\nC1512,CLIENTE,-12.0389300,-77.0161850\nC1612,CLIENTE,-12.0389300,-77.0152850\nC1712,CLIENTE,-12.0389300,-77.0143850\nC0113,CLIENTE,-12.0380300,-77.0287850\nC0313,CLIENTE,-12.0380300,-77.0269850\nC0513,CLIENTE,-12.0380300,-77.0251850\nC0613,CLIENTE,-12.0380300,-77.0242850\nC0913,CLIENTE,-12.0380300,-77.0215850\nC1113,CLIENTE,-12.0380300,-77.0197850\nC1213,CLIENTE,-12.0380300,-77.0188850\nC1313,CLIENTE,-12.0380300,-77.0179850\nC1513,CLIENTE,-12.0380300,-77.0161850\nC1613,CLIENTE,-12.0380300,-77.0152850\nC1713,CLIENTE,-12.0380300,-77.0143850\n", "tramos": "origen,destino,km\nS_N,P0201,\nS_O,P0212,\nP0201,P0101,\nP0212,P0213,\nS_S,P1510,\nS_E,P1501,\nP1510,P1610,\nP1610,P1710,\nP1710,P1709,\nP1501,P1601,\nP0201,P0301,\nS_N,P0302,\nS_E,P1402,\nP1510,P1509,\nP0212,P0312,\nP1509,P1409,\nS_E,P1503,\nP0301,P0300,\nP0300,P0400,\nP1601,P1701,\nP1501,P1500,\nP1402,P1403,\nP0400,P0500,\nS_O,P0111,\nP0301,P0401,\nS_O,P0210,\nP1500,P1600,\nP1710,P1711,\nP1409,P1309,\nP1509,P1508,\nP0210,P0310,\nP1309,P1209,\nP1309,P1310,\nP0500,P0600,\nP0310,P0309,\nP0302,P0402,\nP1409,P1410,\nP0312,P0412,\nP1509,P1609,\nP1701,P1702,\nP0300,P0200,\nS_S,P1512,\nP1310,P1210,\nP1410,P1411,\nP1702,P1602,\nP1610,P1611,\nP0402,P0502,\nP1409,P1408,\nP1602,P1603,\nP1701,P1700,\nP0402,P0403,\nP0200,P0100,\nP1512,P1513,\nP1512,P1412,\nP0111,P0112,\nP1412,P1312,\nP0502,P0602,\nP0502,P0501,\nP1210,P1211,\nP0412,P0413,\nS_N,P0203,\nS_O,P0311,\nP1411,P1311,\nP1508,P1608,\nP1611,P1612,\nP1408,P1308,\nP0602,P0601,\nP0311,P0411,\nP0213,P0113,\nP1402,P1302,\nP0309,P0409,\nP0213,P0313,\nP1503,P1504,\nP0409,P0410,\nP0602,P0702,\nP0113,P0013,\nP0702,P0701,\nP0701,P0801,\nP1302,P1303,\nP1209,P1208,\nS_N,P0102,\nP1312,P1313,\nP1408,P1407,\nP0602,P0603,\nP1303,P1203,\nP1612,P1712,\nP0702,P0703,\nP0309,P0209,\nP1313,P1213,\nP1203,P1202,\nP1302,P1301,\nP1209,P1109,\nP0702,P0802,\nP1301,P1300,\nP1301,P1201,\nP0502,P0503,\nP1201,P1200,\nP1407,P1406,\nP0210,P0110,\nP0111,P0011,\nP1406,P1405,\nP1608,P1708,\nP1312,P1212,\nP0410,P0510,\nP1406,P1506,\nP1208,P1207,\nP1109,P1110,\nP0203,P0103,\nP0603,P0604,\nP0801,P0901,\nP1407,P1307,\nP1109,P1009,\nP1300,P1400,\nP1009,P1010,\nP1403,P1404,\nP0013,P0012,\nP1009,P1008,\nP1313,P1413,\nP1400,P1401,\nP0901,P1001,\nP1110,P1111,\nP1508,P1507,\nP1201,P1101,\nP1008,P1007,\nP1405,P1305,\nP1603,P1703,\nP0412,P0512,\nP1007,P1006,\nP0409,P0509,\nP0403,P0404,\nP1101,P1100,\nP1007,P0907,\nP1100,P1000,\nP1006,P1005,\nP1608,P1607,\nP1506,P1606,\nP1213,P1113,\nP1203,P1204,\nP1111,P1112,\nP1113,P1013,\nP0110,P0010,\nP1013,P1012,\nP0403,P0303,\nP0411,P0511,\nP0604,P0605,\nP0510,P0610,\nP0610,P0611,\nP0102,P0002,\nP1606,P1706,\nP1012,P1011,\nP1405,P1505,\nP1208,P1108,\nP1305,P1306,\nP0901,P0900,\nP0002,P0001,\nP1007,P1107,\nP0413,P0513,\nP0503,P0504,\nP0002,P0003,\nP1204,P1104,\nP1305,P1304,\nP1306,P1206,\nP0110,P0109,\nP0801,P0800,\nP1010,P0910,\nP1706,P1705,\nP1703,P1704,\nP1104,P1004,\nP1203,P1103,\nP0605,P0606,\nP1009,P0909,\nP0203,P0204,\nP0910,P0810,\nP0703,P0704,\nP1005,P1105,\nP1105,P1205,\nP1202,P1102,\nP1102,P1002,\nP0611,P0612,\nP0303,P0304,\nP1708,P1707,\nP0701,P0700,\nP0909,P0809,\nP1606,P1605,\nP0003,P0004,\nP1006,P0906,\nP0703,P0803,\nP0204,P0205,\nP0907,P0908,\nP0204,P0104,\nP0205,P0105,\nP0409,P0408,\nP0109,P0009,\nP1013,P0913,\nP0605,P0705,\nP1504,P1604,\nP0105,P0106,\nP0408,P0407,\nP0605,P0505,\nP0408,P0508,\nP1513,P1613,\nP0004,P0005,\nP0606,P0506,\nP0106,P0107,\nP0506,P0507,\nP0810,P0710,\nP0907,P0807,\nP0209,P0208,\nP0001,P0000,\nP0810,P0811,\nP0710,P0709,\nP0107,P0108,\nP0611,P0711,\nP1712,P1713,\nP0709,P0609,\nP1103,P1003,\nP0407,P0307,\nP0811,P0911,\nP0506,P0406,\nP0107,P0007,\nP0906,P0806,\nP0106,P0206,\nP0612,P0613,\nP0206,P0207,\nP0705,P0805,\nP0705,P0706,\nP0406,P0306,\nP0811,P0812,\nP1006,P1106,\nP0805,P0905,\nP0812,P0912,\nP0709,P0708,\nP0613,P0713,\nP0404,P0405,\nP0706,P0707,\nP0606,P0607,\nP0913,P0813,\nP0007,P0008,\nP0309,P0308,\nP0005,P0006,\nP0405,P0305,\nP0812,P0712,\nP0704,P0804,\nP0508,P0608,\nP0708,P0808,\nP1004,P0904,\nP0901,P0902,\nP1003,P0903,\nP0000,C0000,\nP0100,C0100,\nP0300,C0300,\nP0400,C0400,\nP0700,C0700,\nP1000,C1000,\nP1200,C1200,\nP1300,C1300,\nP1400,C1400,\nP1500,C1500,\nP1600,C1600,\nP1700,C1700,\nP0101,C0101,\nP0301,C0301,\nP0401,C0401,\nP0501,C0501,\nP0701,C0701,\nP1001,C1001,\nP1101,C1101,\nP1201,C1201,\nP1601,C1601,\nP1701,C1701,\nP0302,C0302,\nP0502,C0502,\nP0702,C0702,\nP0902,C0902,\nP1302,C1302,\nP1602,C1602,\nP0003,C0003,\nP0103,C0103,\nP0203,C0203,\nP0803,C0803,\nP1003,C1003,\nP1103,C1103,\nP1303,C1303,\nP1403,C1403,\nP1503,C1503,\nP0004,C0004,\nP0304,C0304,\nP0404,C0404,\nP0504,C0504,\nP0604,C0604,\nP0704,C0704,\nP0904,C0904,\nP1204,C1204,\nP1404,C1404,\nP1504,C1504,\nP1604,C1604,\nP1704,C1704,\nP0305,C0305,\nP0405,C0405,\nP0605,C0605,\nP0705,C0705,\nP0905,C0905,\nP1205,C1205,\nP1305,C1305,\nP1405,C1405,\nP1605,C1605,\nP0106,C0106,\nP0306,C0306,\nP0506,C0506,\nP0606,C0606,\nP0706,C0706,\nP0806,C0806,\nP0906,C0906,\nP1006,C1006,\nP1206,C1206,\nP1306,C1306,\nP1406,C1406,\nP1606,C1606,\nP1706,C1706,\nP0007,C0007,\nP0307,C0307,\nP0607,C0607,\nP1307,C1307,\nP1607,C1607,\nP0308,C0308,\nP0708,C0708,\nP1008,C1008,\nP1108,C1108,\nP1208,C1208,\nP1308,C1308,\nP1508,C1508,\nP1708,C1708,\nP0109,C0109,\nP0409,C0409,\nP0509,C0509,\nP0609,C0609,\nP0709,C0709,\nP0909,C0909,\nP1009,C1009,\nP1109,C1109,\nP1209,C1209,\nP1409,C1409,\nP1509,C1509,\nP1609,C1609,\nP1709,C1709,\nP0010,C0010,\nP0210,C0210,\nP0310,C0310,\nP0410,C0410,\nP0510,C0510,\nP0910,C0910,\nP1010,C1010,\nP1310,C1310,\nP1610,C1610,\nP1710,C1710,\nP0011,C0011,\nP0111,C0111,\nP0311,C0311,\nP1011,C1011,\nP1111,C1111,\nP1211,C1211,\nP1411,C1411,\nP1611,C1611,\nP1711,C1711,\nP0012,C0012,\nP0112,C0112,\nP0212,C0212,\nP0312,C0312,\nP0512,C0512,\nP0612,C0612,\nP0712,C0712,\nP0812,C0812,\nP1012,C1012,\nP1112,C1112,\nP1312,C1312,\nP1512,C1512,\nP1612,C1612,\nP1712,C1712,\nP0113,C0113,\nP0313,C0313,\nP0513,C0513,\nP0613,C0613,\nP0913,C0913,\nP1113,C1113,\nP1213,C1213,\nP1313,C1313,\nP1513,C1513,\nP1613,C1613,\nP1713,C1713,\n", "eventos": "evento,a,b,km,nota\nAFECTADOS,,,,Estado inicial\nCORTAR,P1409,P1309,,Corte programado 1\nAFECTADOS,,,,\nCORTAR,S_O,P0210,,Corte programado 2\nAFECTADOS,,,,\nCORTAR,P1402,P1302,,Corte programado 3\nAFECTADOS,,,,\nCORTAR,P0402,P0502,,Corte programado 4\nAFECTADOS,,,,\nLUZ,C0604,,,\nRUTA,C0604,,,\nCONECTAR,P1409,P1309,0.098,Reposición 1\nCONECTAR,S_O,P0210,0.1,Reposición 2\nCONECTAR,P1402,P1302,0.098,Reposición 3\nCONECTAR,P0402,P0502,0.098,Reposición 4\nAFECTADOS,,,,Todo repuesto\nRUTA,C0604,,,\nZONA,C0000,C1713,,\n", "descripcion": "Red grande generada con semilla fija para ver la escala: 4 cortes programados (22, 34, 46 y 65 clientes sin luz) y su reposición."}]};
+// =====================================================================
+// INTERFAZ de RedLuz v2: mapa, menú y panel "Motor por dentro".
+// Toda respuesta (luz, ruta, zona, afectados, conectar, cortar) la da el
+// motor (RedElectrica + LinkCutTree). La interfaz solo dibuja.
+// =====================================================================
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const COLORES_ZONA = ['#f6c945', '#4cc9f0', '#f472b6', '#80ed99', '#ff9f1c', '#b388ff', '#2dd4bf', '#fda4af'];
+
+const E = {
+  esc: null,            // escenario activo
+  red: null,            // RedElectrica (motor)
+  info: new Map(),      // id -> {id, tipo, lat, lon}
+  pos: new Map(),       // id -> {x, y} en coordenadas del mundo
+  conocidos: new Map(), // clave -> {a, b, km}: tramos activos y abiertos (para dibujar los abiertos)
+  geo: null,            // proyección si el escenario tiene coordenadas
+  eventos: [], evIdx: 0,
+  sel: [],              // nodos elegidos con clic
+  ruta: null,           // {claves:Set, nodos:Set}
+  zona: new Map(),      // id -> índice de subestación (solo para pintar)
+  pasos: [], paso: -1, titulo: '', reproduciendo: null,
+  colocando: null,
+  cam: { s: 1, tx: 0, ty: 0 },
+  archivo: 'RedElectrica',
+};
+
+// ---------------------------------------------------------------------
+// Escenarios
+// ---------------------------------------------------------------------
+function llenarEscenarios() {
+  const sel = $('#selEscenario');
+  sel.innerHTML = '';
+  for (const esc of DATOS.escenarios) {
+    const o = document.createElement('option');
+    o.value = esc.id; o.textContent = esc.nombre;
+    sel.appendChild(o);
+  }
+}
+
+function cargarEscenario(esc) {
+  E.esc = esc;
+  E.red = new RedElectrica();
+  E.info = new Map(); E.pos = new Map(); E.conocidos = new Map();
+  E.sel = []; E.ruta = null; E.pasos = []; E.paso = -1; E.titulo = '';
+  parar();
+  const errores = [], coordenadas = new Map();
+  Traza.activa = false;                       // la carga no se anima
+  const nn = cargarNodos(esc.nodos, E.red, errores, coordenadas, E.info);
+  const nt = cargarTramos(esc.tramos, E.red, errores, coordenadas, E.conocidos);
+  Traza.activa = true;
+  // tramos abiertos que trae el escenario (se dibujan punteados)
+  for (const t of (esc.abiertos || [])) E.conocidos.set(claveTramo(t.a, t.b), t);
+  E.eventos = leerFilas(esc.eventos || '').map(f => ({
+    linea: f[0], evento: (f[1] || '').toUpperCase(), a: f[2] || '', b: f[3] || '', km: f[4] || '', nota: f[5] || '', res: null,
+  }));
+  // completar los tramos abiertos con los CONECTAR del archivo de eventos
+  for (const ev of E.eventos) {
+    if (ev.evento === 'CONECTAR' && E.red.existeNodo(ev.a) && E.red.existeNodo(ev.b) && numeroCsv(ev.km) !== null) {
+      const k = claveTramo(ev.a, ev.b);
+      if (!E.conocidos.has(k)) E.conocidos.set(k, { a: ev.a, b: ev.b, km: numeroCsv(ev.km) });
+    }
+  }
+  E.evIdx = 0;
+  ubicar();
+  // distancia típica al vecino más cercano: decide el tamaño de los nodos en pantalla
+  const pts = [...E.pos.values()];
+  const cercanos = pts.map(p => Math.min(...pts.filter(q => q !== p).map(q => Math.hypot(p.x - q.x, p.y - q.y)))).filter(Number.isFinite).sort((p, q) => p - q);
+  E.largoTipico = cercanos.length ? cercanos[Math.floor(cercanos.length / 2)] : 1;
+  E.camManual = false;
+  recalcularZonas();
+  $('#nombreEsc').textContent = `· ${esc.nombre}`;
+  $('#notaEsc').innerHTML = esc.descripcion || '';
+  $('#bitacora').innerHTML = '';
+  anotar('Cargar ' + esc.nombre, `Se cargaron ${nn} nodos y ${nt} tramos.` + (errores.length ? ` ${errores.length} filas descartadas.` : ''), 'info');
+  errores.slice(0, 8).forEach(e => anotar('Descartada', e, 'mal'));
+  $('#selEscenario').value = esc.id;
+  llenarDatalist();
+  pintarEventos();
+  pintarPasos();
+  ocultarTarjeta();
+  $('#resultadoFlotante').style.display = 'none';
+  ajustar();
+}
+
+function llenarDatalist() {
+  const dl = $('#listaNodos');
+  dl.innerHTML = '';
+  [...E.info.keys()].sort().forEach(id => { const o = document.createElement('option'); o.value = id; dl.appendChild(o); });
+}
+
+// Posiciones: coordenadas reales (proyección local en km) o árbol automático
+function ubicar() {
+  const conCoord = [...E.info.values()].filter(n => n.lat !== null);
+  if (conCoord.length && conCoord.length === E.info.size) {
+    const lat0 = conCoord.reduce((s, n) => s + n.lat, 0) / conCoord.length;
+    const lon0 = conCoord.reduce((s, n) => s + n.lon, 0) / conCoord.length;
+    const kx = 111.320 * Math.cos(lat0 * Math.PI / 180), ky = 110.574;
+    E.geo = {
+      aMundo: (lat, lon) => ({ x: (lon - lon0) * kx, y: -(lat - lat0) * ky }),
+      aGeo: (x, y) => ({ lat: lat0 - y / ky, lon: lon0 + x / kx }),
+    };
+    for (const n of E.info.values()) E.pos.set(n.id, E.geo.aMundo(n.lat, n.lon));
+    return;
+  }
+  E.geo = null;
+  // árbol: hojas en columnas consecutivas, padres al centro de sus hijos
+  const ady = new Map([...E.info.keys()].map(id => [id, []]));
+  for (const [a, b] of E.red.tramos()) { ady.get(a).push(b); ady.get(b).push(a); }
+  const visto = new Set();
+  let hoja = 0;
+  const colocar = (id, prof) => {
+    visto.add(id);
+    const hijos = ady.get(id).filter(h => !visto.has(h)).sort();
+    let x;
+    if (!hijos.length) x = hoja++;
+    else { const xs = hijos.map(h => { const p = colocar(h, prof + 1); return p.x; }); x = (Math.min(...xs) + Math.max(...xs)) / 2; }
+    E.pos.set(id, { x: x * 1.0, y: prof * 1.35 });
+    return { x };
+  };
+  const orden = [...E.info.values()].sort((p, q) => (p.tipo === 'SUBESTACION' ? 0 : 1) - (q.tipo === 'SUBESTACION' ? 0 : 1) || (p.id < q.id ? -1 : 1));
+  for (const n of orden) if (!visto.has(n.id)) { colocar(n.id, n.tipo === 'SUBESTACION' ? 0 : 1); hoja += 0.6; }
+}
+
+// Solo para pintar: qué subestación alimenta a cada nodo (recorrido simple)
+function recalcularZonas() {
+  E.zona = new Map();
+  const ady = new Map([...E.info.keys()].map(id => [id, []]));
+  for (const [a, b] of E.red.tramos()) { ady.get(a).push(b); ady.get(b).push(a); }
+  E.red.subestaciones.forEach((s, i) => {
+    const cola = [s]; E.zona.set(s, i);
+    while (cola.length) {
+      const u = cola.shift();
+      for (const v of ady.get(u)) if (!E.zona.has(v)) { E.zona.set(v, i); cola.push(v); }
+    }
+  });
+  pintarStats();
+}
+
+// Camino subestación -> id sobre los tramos activos (para resaltar la ruta en el mapa)
+function caminoEnMapa(id) {
+  const ady = new Map([...E.info.keys()].map(n => [n, []]));
+  for (const [a, b] of E.red.tramos()) { ady.get(a).push(b); ady.get(b).push(a); }
+  const padre = new Map([[id, null]]); const cola = [id];
+  let fin = null;
+  while (cola.length) {
+    const u = cola.shift();
+    if (E.info.get(u).tipo === 'SUBESTACION') { fin = u; break; }
+    for (const v of ady.get(u)) if (!padre.has(v)) { padre.set(v, u); cola.push(v); }
+  }
+  if (!fin) return null;
+  const claves = new Set(), nodos = new Set([fin]);
+  for (let u = fin; padre.get(u) !== null; u = padre.get(u)) { claves.add(claveTramo(u, padre.get(u))); nodos.add(padre.get(u)); }
+  return { claves, nodos };
+}
+
+// ---------------------------------------------------------------------
+// Operaciones: todas pasan por el motor y guardan sus pasos
+// ---------------------------------------------------------------------
+function operar(titulo, accion) {
+  parar();
+  Traza.limpiar();
+  Traza.activa = $('#chkTraza').checked;
+  const t0 = performance.now();
+  const r = accion();
+  const ms = performance.now() - t0;
+  Traza.activa = true;
+  E.pasos = Traza.pasos.slice();
+  E.titulo = titulo + (Traza.recortada ? ` (se muestran los primeros ${Traza.max} pasos)` : '');
+  E.ultimoMs = ms;
+  recalcularZonas();
+  pintarPasos();
+  if (E.pasos.length && $('#chkAnimar').checked) { irAPaso(0); reproducir(); }
+  else irAPaso(E.pasos.length - 1);
+  return r;
+}
+
+function clase(texto) {
+  if (/^(OK|CON LUZ|MISMA|desde|0 clientes)/.test(texto)) return 'ok';
+  if (/^(ERROR|RECHAZADO|SIN LUZ)/.test(texto) || /sin luz:/.test(texto)) return 'mal';
+  return 'info';
+}
+
+function mostrarResultado(op, texto) {
+  const caja = $('#resultadoFlotante');
+  caja.querySelector('.op').textContent = op;
+  const r = caja.querySelector('.r');
+  r.textContent = texto; r.className = 'r ' + clase(texto);
+  caja.style.display = 'block';
+  anotar(op, texto, clase(texto));
+}
+
+function anotar(op, texto, cls) {
+  const li = document.createElement('li');
+  li.innerHTML = `<div class="op"></div><div class="${cls}"></div>`;
+  li.children[0].textContent = op; li.children[1].textContent = texto;
+  $('#bitacora').prepend(li);
+}
+
+// Ejecuta un evento con el mismo texto de resultado que ProcesadorEventos.java
+function ejecutar(evento, a, b, km, nota) {
+  a = (a || '').trim(); b = (b || '').trim();
+  const datos = b ? `${a} - ${b}${km !== '' && km !== undefined && km !== null ? ` (${km} km)` : ''}` : a;
+  const titulo = `${evento} ${datos}`.trim();
+  const res = operar(titulo, () => ejecutarEvento(E.red, evento, a, b, km === null || km === undefined ? '' : String(km)));
+  if (evento === 'CONECTAR' && res === 'OK') E.conocidos.set(claveTramo(a, b), { a, b, km: numeroCsv(km) });
+  E.ruta = null;
+  if (evento === 'RUTA' && res.startsWith('desde')) { E.ruta = caminoEnMapa(a); E.ruta && E.ruta.nodos.add(a); }
+  if (['LUZ', 'RUTA'].includes(evento) && E.red.existeNodo(a)) E.sel = [a];
+  if (['CONECTAR', 'CORTAR', 'ZONA'].includes(evento) && E.red.existeNodo(a) && E.red.existeNodo(b)) E.sel = [a, b];
+  mostrarResultado(titulo + (nota ? ' · ' + nota : ''), res);
+  dibujar();
+  return res;
+}
+
+function kmPara(a, b, texto) {
+  const v = numeroCsv(texto);
+  if (v !== null) return v;
+  const k = E.conocidos.get(claveTramo(a, b));
+  if (k) return k.km;
+  const ia = E.info.get(a), ib = E.info.get(b);
+  if (ia && ib && ia.lat !== null && ib.lat !== null) return Math.max(Math.round(haversineKm(ia.lat, ia.lon, ib.lat, ib.lon) * 1000), 1) / 1000;
+  return null;
+}
+
+function conectarDesdeMenu(a, b, textoKm) {
+  if (!a || !b) return mostrarResultado('CONECTAR', 'ERROR: elija origen y destino');
+  const km = kmPara(a, b, textoKm);
+  if (km === null) return mostrarResultado(`CONECTAR ${a} - ${b}`, 'ERROR: escriba los km (este escenario no tiene coordenadas)');
+  ejecutar('CONECTAR', a, b, km);
+  ocultarTarjeta();
+}
+
+// ---------------------------------------------------------------------
+// Eventos del CSV
+// ---------------------------------------------------------------------
+function pintarEventos() {
+  const t = $('#tablaEventos');
+  t.innerHTML = '';
+  if (!E.eventos.length) { t.innerHTML = '<tr><td style="color:var(--suave)">Este escenario no trae eventos.</td></tr>'; return; }
+  E.eventos.forEach((ev, i) => {
+    const tr = document.createElement('tr');
+    tr.className = i < E.evIdx ? 'hecho' : (i === E.evIdx ? 'sig' : '');
+    const datos = ev.b ? `${ev.a} - ${ev.b}` : ev.a;
+    tr.innerHTML = `<td>${i + 1}</td><td><b></b><div></div>${ev.nota ? '<div style="color:var(--suave)"></div>' : ''}</td><td class="res"></td>`;
+    tr.children[1].children[0].textContent = ev.evento;
+    tr.children[1].children[1].textContent = datos;
+    if (ev.nota) tr.children[1].children[2].textContent = ev.nota;
+    if (ev.res !== null) { tr.children[2].textContent = ev.res; tr.children[2].classList.add(clase(ev.res)); }
+    t.appendChild(tr);
+  });
+  const sig = t.querySelector('tr.sig');
+  if (sig) sig.scrollIntoView({ block: 'nearest' });
+}
+
+function siguienteEvento() {
+  if (E.evIdx >= E.eventos.length) return mostrarResultado('Eventos', 'Ya se ejecutaron todos los eventos. Use "Desde el inicio".');
+  const ev = E.eventos[E.evIdx];
+  ev.res = ejecutar(ev.evento, ev.a, ev.b, ev.km, ev.nota);
+  E.evIdx++;
+  pintarEventos();
+}
+
+function todosLosEventos() {
+  const animar = $('#chkAnimar').checked, traza = $('#chkTraza').checked;
+  $('#chkAnimar').checked = false; $('#chkTraza').checked = false;
+  while (E.evIdx < E.eventos.length - 1) siguienteEvento();
+  $('#chkTraza').checked = traza;
+  if (E.evIdx < E.eventos.length) siguienteEvento();   // el último sí guarda sus pasos
+  $('#chkAnimar').checked = animar;
+}
+
+// ---------------------------------------------------------------------
+// Panel "Motor por dentro": código, pasos y árbol splay
+// ---------------------------------------------------------------------
+const lineasCache = {};
+function lineaDe(archivo, metodo, trozo) {
+  const clave = archivo + '#' + metodo + '#' + trozo;
+  if (clave in lineasCache) return lineasCache[clave];
+  const lineas = DATOS.java[archivo].split('\n');
+  const cab = new RegExp('^\\s*(public|private|protected)[^;=(]*\\b' + metodo + '\\s*\\(');
+  let i = lineas.findIndex(l => cab.test(l));
+  let r = -1;
+  if (i >= 0) for (let j = i; j < lineas.length; j++) if (lineas[j].includes(trozo)) { r = j; break; }
+  lineasCache[clave] = r;
+  return r;
+}
+
+function resaltarJava(linea) {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const t = linea.trim();
+  if (t.startsWith('*') || t.startsWith('/*') || t.startsWith('//')) return `<span class="c">${esc(linea)}</span>`;
+  let codigo = linea, coment = '';
+  const p = linea.indexOf('//');
+  if (p >= 0) { codigo = linea.slice(0, p); coment = linea.slice(p); }
+  let h = esc(codigo)
+    .replace(/("[^"]*")/g, '<span class="st">$1</span>')
+    .replace(/\b(public|private|protected|static|final|class|void|boolean|int|double|return|if|else|for|while|new|null|true|false|import|package|this|implements|switch|case|default|break)\b/g, '<span class="k">$1</span>')
+    .replace(/\b(rotar|splay|access|makeRoot|findRoot|connected|link|cut|camino|empujar|actualizar|esRaizSplay)\b(?=\()/g, '<span class="m">$1</span>');
+  return h + (coment ? `<span class="c">${esc(coment)}</span>` : '');
+}
+
+function mostrarArchivo(archivo) {
+  E.archivo = archivo;
+  $$('.pestanas button').forEach(b => b.classList.toggle('activa', b.dataset.archivo === archivo));
+  const pre = $('#fuente');
+  pre.innerHTML = DATOS.java[archivo].split('\n')
+    .map((l, i) => `<div class="l" data-i="${i}"><span class="n">${i + 1}</span><span>${resaltarJava(l) || ' '}</span></div>`).join('');
+}
+
+function pintarPasos() {
+  const ol = $('#pasos');
+  ol.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  E.pasos.forEach((p, i) => {
+    const li = document.createElement('li');
+    li.dataset.i = i;
+    li.innerHTML = `<span class="i">${i + 1}</span><span></span>`;
+    li.children[1].textContent = `${p.metodo}: ${p.mensaje}`;
+    frag.appendChild(li);
+  });
+  ol.appendChild(frag);
+  $('#tituloOp').textContent = E.titulo || 'Haga una operación para ver el Link-Cut Tree trabajando';
+  if (!E.pasos.length && E.titulo) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="i"></span><span style="color:var(--suave)">Sin pasos: la operación no llegó al motor (dato inválido) o los pasos están apagados.</span>';
+    ol.appendChild(li);
+  }
+  actualizarContador();
+}
+
+function actualizarContador() {
+  $('#contador').textContent = `${E.paso + 1} / ${E.pasos.length}`;
+  $('#pPlay').textContent = E.reproduciendo ? '⏸' : '▶';
+}
+
+function irAPaso(i) {
+  if (!E.pasos.length) { E.paso = -1; actualizarContador(); dibujarSplay(); dibujar(); return; }
+  E.paso = Math.max(0, Math.min(E.pasos.length - 1, i));
+  const p = E.pasos[E.paso];
+  if (E.archivo !== p.archivo) mostrarArchivo(p.archivo);
+  $$('#fuente .l.act').forEach(l => l.classList.remove('act'));
+  const n = lineaDe(p.archivo, p.metodo, p.trozo);
+  if (n >= 0) {
+    const l = $(`#fuente .l[data-i="${n}"]`);
+    l.classList.add('act');
+    const pre = $('#fuente');
+    pre.scrollTop = Math.max(0, l.offsetTop - pre.clientHeight / 2);
+  }
+  $$('#pasos li.act').forEach(l => l.classList.remove('act'));
+  const li = $(`#pasos li[data-i="${E.paso}"]`);
+  if (li) { li.classList.add('act'); const ol = $('#pasos'); if (li.offsetTop < ol.scrollTop || li.offsetTop > ol.scrollTop + ol.clientHeight - 24) ol.scrollTop = li.offsetTop - ol.clientHeight / 2; }
+  actualizarContador();
+  dibujarSplay();
+  dibujar();
+}
+
+function reproducir() {
+  if (!E.pasos.length) return;
+  if (E.paso >= E.pasos.length - 1) irAPaso(0);
+  const tic = () => {
+    if (E.paso >= E.pasos.length - 1) { parar(); return; }
+    irAPaso(E.paso + 1);
+    E.reproduciendo = setTimeout(tic, Number($('#selVel').value));
+  };
+  E.reproduciendo = setTimeout(tic, Number($('#selVel').value));
+  actualizarContador();
+}
+function parar() { if (E.reproduciendo) clearTimeout(E.reproduciendo); E.reproduciendo = null; if ($('#pPlay')) actualizarContador(); }
+
+// Árbol splay del paso actual: orden en el splay = profundidad en la red
+function dibujarSplay() {
+  const cv = $('#splay'), caja = $('#splayCaja');
+  const dpr = window.devicePixelRatio || 1;
+  const W = caja.clientWidth, H = caja.clientHeight;
+  if (!W || !H) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = '#93a3c0'; c.font = '12px ' + getComputedStyle(document.body).fontFamily;
+  const p = E.paso >= 0 ? E.pasos[E.paso] : null;
+  if (!p || !p.splay) {
+    c.fillText('Árbol splay del camino preferido (aparece al reproducir los pasos)', 10, 20);
+    return;
+  }
+  c.fillText('Splay del camino preferido · izquierda = más cerca de la FUENTE', 10, 16);
+  if (p.splay.pathParent) { c.fillStyle = '#b388ff'; c.fillText('cuelga de ' + p.splay.pathParent + ' (path-parent)', 10, 32); }
+  // recorrido en orden para x; profundidad para y
+  const nodos = [];
+  let prof = 0;
+  const rec = (n, d, padre) => {
+    if (!n) return;
+    rec(n.izq, d + 1, n);
+    n._x = nodos.length; n._y = d; n._p = padre; nodos.push(n); prof = Math.max(prof, d);
+    rec(n.der, d + 1, n);
+  };
+  rec(p.splay.arbol, 0, null);
+  const margen = 22, top = 52;
+  const dx = Math.min(64, (W - 2 * margen) / Math.max(1, nodos.length));
+  const dy = Math.min(46, (H - top - 34) / Math.max(1, prof));
+  const X = (n) => margen + dx * (n._x + 0.5) + (W - 2 * margen - dx * nodos.length) / 2;
+  const Y = (n) => top + n._y * dy;
+  c.strokeStyle = '#3b4c72'; c.lineWidth = 1.5;
+  for (const n of nodos) if (n._p) { c.beginPath(); c.moveTo(X(n._p), Y(n._p)); c.lineTo(X(n), Y(n)); c.stroke(); }
+  const r = Math.max(6, Math.min(15, dx / 2.4));
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const n of nodos) {
+    const x = X(n), y = Y(n);
+    const col = n.d === 1 ? '#e879f9' : n.d === 2 ? '#f6c945' : n.d === 3 ? '#4cc9f0' : null;
+    c.beginPath();
+    if (n.t === 'tramo') { c.moveTo(x, y - r * .85); c.lineTo(x + r * .85, y); c.lineTo(x, y + r * .85); c.lineTo(x - r * .85, y); c.closePath(); }
+    else if (n.t === 'virtual') c.rect(x - r * .75, y - r * .75, r * 1.5, r * 1.5);
+    else c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = col || (n.t === 'tramo' ? '#24324f' : n.t === 'virtual' ? '#2b3550' : '#16213a');
+    c.fill();
+    c.lineWidth = col ? 3 : 1.5; c.strokeStyle = col ? '#fff' : (n.t === 'tramo' ? '#8a96ad' : '#60a5fa'); c.stroke();
+    if (dx >= 26) {
+      c.fillStyle = col ? '#120a16' : '#e6ecf7';
+      c.font = (n.t === 'tramo' ? '9px ' : 'bold 10px ') + 'system-ui, sans-serif';
+      let et = n.t === 'tramo' ? n.km.toFixed(2) : n.t === 'virtual' ? (n.e === 'FUENTE' ? 'F' : 'F·') : n.e;
+      if (et.length > 7) et = et.slice(0, 6) + '…';
+      c.fillText(et, x, y + (n.t === 'tramo' || dx < 40 || n.t === 'virtual' ? 0 : 0));
+    }
+    if (n.inv) { c.fillStyle = '#ff9f1c'; c.font = 'bold 11px system-ui'; c.fillText('↺', x + r + 5, y - r); }
+  }
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  c.fillStyle = '#93a3c0'; c.font = '11px system-ui, sans-serif';
+  c.fillText('○ vértice   ◇ tramo (km)   □ FUENTE/enlace   ↺ inversión pendiente', 10, H - 6);
+  if (p.splay.recortado) c.fillText('(árbol recortado a 90 nodos)', W - 170, 16);
+}
+
+// ---------------------------------------------------------------------
+// Mapa: cámara pan/zoom y dibujo
+// ---------------------------------------------------------------------
+const lienzo = $('#lienzo');
+const ctx = lienzo.getContext('2d');
+let pedido = false;
+const aPantalla = (x, y) => [x * E.cam.s + E.cam.tx, y * E.cam.s + E.cam.ty];
+const aMundo = (px, py) => [(px - E.cam.tx) / E.cam.s, (py - E.cam.ty) / E.cam.s];
+
+function tamLienzo() {
+  const caja = $('#mapaCuerpo');
+  const dpr = window.devicePixelRatio || 1;
+  lienzo.width = Math.max(1, caja.clientWidth * dpr);
+  lienzo.height = Math.max(1, caja.clientHeight * dpr);
+}
+
+function ajustar() {
+  E.camManual = false;
+  tamLienzo();
+  const W = lienzo.clientWidth, H = lienzo.clientHeight;
+  if (!E.pos.size || !W || !H) return;
+  const xs = [...E.pos.values()].map(p => p.x), ys = [...E.pos.values()].map(p => p.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const ancho = Math.max(x1 - x0, 1e-6), alto = Math.max(y1 - y0, 1e-6);
+  const derecha = 0;
+  E.cam.s = Math.min((W - 120 - derecha) / ancho, (H - 110) / alto);
+  E.cam.tx = (W - derecha) / 2 - (x0 + x1) / 2 * E.cam.s;
+  E.cam.ty = H / 2 - (y0 + y1) / 2 * E.cam.s;
+  dibujar();
+}
+
+function zoom(f, px, py) {
+  const W = lienzo.clientWidth, H = lienzo.clientHeight;
+  if (px === undefined) { px = W / 2; py = H / 2; }
+  const [wx, wy] = aMundo(px, py);
+  E.cam.s = Math.max(1e-3, Math.min(1e6, E.cam.s * f));
+  E.cam.tx = px - wx * E.cam.s; E.cam.ty = py - wy * E.cam.s;
+  E.camManual = true;
+  dibujar();
+}
+
+function dibujar() {
+  if (pedido) return;
+  pedido = true;
+  requestAnimationFrame(() => { pedido = false; dibujarYa(); });
+}
+
+function tieneLuzVista(id) { return E.zona.has(id); }
+function colorZona(id) { return E.zona.has(id) ? COLORES_ZONA[E.zona.get(id) % COLORES_ZONA.length] : '#6b7280'; }
+
+function dibujarYa() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = lienzo.clientWidth, H = lienzo.clientHeight;
+  if (lienzo.width !== Math.round(W * dpr) || lienzo.height !== Math.round(H * dpr)) tamLienzo();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, H);
+  // cuadrícula tipo plano de calles
+  const pasoPx = 70, bruto = pasoPx / E.cam.s, pot = Math.pow(10, Math.floor(Math.log10(bruto)));
+  const paso = [1, 2, 5, 10].map(m => m * pot).find(v => v >= bruto) || bruto;
+  const [mx0, my0] = aMundo(0, 0), [mx1, my1] = aMundo(W, H);
+  ctx.strokeStyle = '#131d33'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = Math.floor(mx0 / paso) * paso; x <= mx1; x += paso) { const [px] = aPantalla(x, 0); ctx.moveTo(px, 0); ctx.lineTo(px, H); }
+  for (let y = Math.floor(my0 / paso) * paso; y <= my1; y += paso) { const [, py] = aPantalla(0, y); ctx.moveTo(0, py); ctx.lineTo(W, py); }
+  ctx.stroke();
+  if (E.geo) {
+    ctx.fillStyle = '#41506e'; ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(`cuadrícula: ${paso >= 1 ? paso + ' km' : Math.round(paso * 1000) + ' m'}`, 10, H - 10);
+  }
+
+  const activos = new Map(E.red.tramos().map(([a, b, km]) => [claveTramo(a, b), { a, b, km }]));
+  const foco = new Set();
+  const focoOrden = new Map();
+  if (E.paso >= 0 && E.pasos[E.paso]) E.pasos[E.paso].foco.forEach((r, i) => {
+    const k = r.tipo === 'tramo' ? 't:' + r.clave : r.tipo === 'nodo' ? 'n:' + r.id : null;
+    if (k) { foco.add(k); if (!focoOrden.has(k)) focoOrden.set(k, i + 1); }
+  });
+  const verKm = $('#chkKm').checked;
+
+  // tramos abiertos (punteados)
+  ctx.setLineDash([6, 6]); ctx.lineWidth = 2; ctx.strokeStyle = '#5b6680';
+  for (const [k, t] of E.conocidos) {
+    if (activos.has(k) || !E.pos.has(t.a) || !E.pos.has(t.b)) continue;
+    const [x1, y1] = aPantalla(E.pos.get(t.a).x, E.pos.get(t.a).y), [x2, y2] = aPantalla(E.pos.get(t.b).x, E.pos.get(t.b).y);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // tramos activos
+  for (const [k, t] of activos) {
+    const [x1, y1] = aPantalla(E.pos.get(t.a).x, E.pos.get(t.a).y), [x2, y2] = aPantalla(E.pos.get(t.b).x, E.pos.get(t.b).y);
+    const enRuta = E.ruta && E.ruta.claves.has(k);
+    if (foco.has('t:' + k)) { ctx.strokeStyle = 'rgba(232,121,249,.55)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    if (enRuta) { ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    ctx.strokeStyle = enRuta ? '#ffffff' : (tieneLuzVista(t.a) ? colorZona(t.a) : '#4b5563');
+    ctx.lineWidth = enRuta ? 4 : 2.6;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    if (verKm && Math.hypot(x2 - x1, y2 - y1) > 80) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, txt = Number(t.km).toFixed(t.km < 1 ? 3 : 2);
+      ctx.font = '10px system-ui, sans-serif';
+      const w = ctx.measureText(txt).width + 6;
+      ctx.fillStyle = 'rgba(11,18,32,.85)'; ctx.fillRect(mx - w / 2, my - 7, w, 14);
+      ctx.fillStyle = '#9fb0cf'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, mx, my);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
+  }
+  // nodos
+  const verIds = $('#chkIds').checked;
+  const escalaNodo = Math.max(0.7, Math.min(1.25, (E.largoTipico || 1) * E.cam.s / 18));
+  const etiquetas = [];
+  for (const n of E.info.values()) {
+    const p = E.pos.get(n.id); if (!p) continue;
+    const [x, y] = aPantalla(p.x, p.y);
+    if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
+    const luz = tieneLuzVista(n.id);
+    const k = 'n:' + n.id;
+    let r;
+    if (n.tipo === 'SUBESTACION') {
+      r = 13 * Math.max(escalaNodo, 0.8);
+      ctx.fillStyle = colorZona(n.id); roundRect(x - r, y - r, 2 * r, 2 * r, 5); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#0b1220'; ctx.stroke();
+      ctx.fillStyle = '#1b1500'; ctx.font = `bold ${Math.round(r * 1.2)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⚡', x, y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    } else if (n.tipo === 'POSTE') {
+      r = 5.5 * escalaNodo;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = luz ? '#cbd5e1' : '#4b5563'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = luz ? colorZona(n.id) : '#1f2937'; ctx.stroke();
+    } else {
+      r = 7.5 * escalaNodo;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = luz ? '#34d399' : '#f87171'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#0b1220'; ctx.stroke();
+      if (!luz) { ctx.strokeStyle = '#2a0a0a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - r * .5, y - r * .5); ctx.lineTo(x + r * .5, y + r * .5); ctx.moveTo(x + r * .5, y - r * .5); ctx.lineTo(x - r * .5, y + r * .5); ctx.stroke(); }
+    }
+    if (E.ruta && E.ruta.nodos.has(n.id)) { ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (foco.has(k)) {
+      ctx.beginPath(); ctx.arc(x, y, r + 8, 0, Math.PI * 2); ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#e879f9'; ctx.font = 'bold 11px system-ui'; ctx.fillText(String(focoOrden.get(k)), x + r + 8, y - r - 4);
+    }
+    const iSel = E.sel.indexOf(n.id);
+    if (iSel >= 0) {
+      ctx.beginPath(); ctx.arc(x, y, r + 5, 0, Math.PI * 2); ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#60a5fa'; ctx.font = 'bold 11px system-ui'; ctx.fillText(E.sel.length > 1 ? (iSel ? 'B' : 'A') : '●', x - r - 14, y - r - 2);
+    }
+    if (verIds) {
+      const prio = (n.tipo === 'SUBESTACION' ? 4 : 0) + (iSel >= 0 ? 8 : 0) + (foco.has(k) ? 6 : 0) + (E.ruta && E.ruta.nodos.has(n.id) ? 3 : 0) + (n.tipo === 'POSTE' ? 1 : 0);
+      etiquetas.push({ texto: n.id, x: x + r + 3, y: y + r + 10, prio, negrita: n.tipo === 'SUBESTACION',
+        color: n.tipo === 'CLIENTE' ? (luz ? '#d1fae5' : '#fecaca') : '#e6ecf7' });
+    }
+  }
+  // etiquetas: primero las importantes; se omite la que se encima con otra
+  etiquetas.sort((p, q) => q.prio - p.prio);
+  const puestas = [];
+  for (const e of etiquetas) {
+    ctx.font = (e.negrita ? 'bold 12px ' : '11px ') + 'system-ui, sans-serif';
+    const w = ctx.measureText(e.texto).width, caja = [e.x - 1, e.y - 11, e.x + w + 1, e.y + 2];
+    if (puestas.some(c => caja[0] < c[2] && caja[2] > c[0] && caja[1] < c[3] && caja[3] > c[1])) continue;
+    puestas.push(caja);
+    ctx.fillStyle = 'rgba(11,18,32,.7)'; ctx.fillRect(caja[0], caja[1], w + 2, 13);
+    ctx.fillStyle = e.color; ctx.fillText(e.texto, e.x, e.y);
+  }
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+
+// Qué hay bajo el cursor: nodo, tramo activo o tramo abierto
+function tocar(px, py) {
+  let mejor = null, dmin = 14;
+  for (const [id, p] of E.pos) {
+    const [x, y] = aPantalla(p.x, p.y);
+    const d = Math.hypot(x - px, y - py);
+    if (d < dmin) { dmin = d; mejor = { tipo: 'nodo', id }; }
+  }
+  if (mejor) return mejor;
+  const activos = new Set(E.red.tramos().map(([a, b]) => claveTramo(a, b)));
+  dmin = 8;
+  for (const [k, t] of E.conocidos) {
+    if (!E.pos.has(t.a) || !E.pos.has(t.b)) continue;
+    const [x1, y1] = aPantalla(E.pos.get(t.a).x, E.pos.get(t.a).y), [x2, y2] = aPantalla(E.pos.get(t.b).x, E.pos.get(t.b).y);
+    const L = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+    const u = L ? Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / L)) : 0;
+    const d = Math.hypot(px - (x1 + u * (x2 - x1)), py - (y1 + u * (y2 - y1)));
+    if (d < dmin) { dmin = d; mejor = { tipo: activos.has(k) ? 'tramo' : 'abierto', clave: k, t }; }
+  }
+  return mejor;
+}
+
+// ---------------------------------------------------------------------
+// Tarjeta del elemento tocado y relleno del menú
+// ---------------------------------------------------------------------
+function seccionAbierta() {
+  const d = $$('#menuCuerpo details[open]').find(x => ['conectar', 'cortar', 'luz', 'zona'].includes(x.dataset.sec));
+  return d || null;
+}
+function abrirSeccion(nombre) {
+  $$('#menuCuerpo details').forEach(d => { if (['conectar', 'cortar', 'luz', 'zona', 'nodo', 'csv'].includes(d.dataset.sec)) d.open = d.dataset.sec === nombre; });
+  if (!$('#main').classList.contains('menuAbierto')) alternarMenu();
+}
+// soloVacios: al abrir un bloque no se pisa lo que el usuario ya escribió
+function rellenar(soloVacios) {
+  const d = seccionAbierta();
+  if (!d) return;
+  const poner = (inp, v) => { if (inp && (!soloVacios || !inp.value)) inp.value = v || ''; };
+  poner(d.querySelector('[data-slot=U]'), E.sel[E.sel.length - 1]);
+  poner(d.querySelector('[data-slot=A]'), E.sel[0]);
+  poner(d.querySelector('[data-slot=B]'), E.sel[1]);
+}
+
+function boton(texto, fn, pri) {
+  const b = document.createElement('button');
+  b.className = 'btn chico' + (pri ? ' pri' : ''); b.textContent = texto; b.onclick = fn;
+  return b;
+}
+function mostrarTarjeta(titulo, sub, botones) {
+  const t = $('#tarjeta');
+  t.querySelector('.t').textContent = titulo;
+  t.querySelector('.s').textContent = sub;
+  const caja = t.querySelector('.b'); caja.innerHTML = '';
+  botones.forEach(b => caja.appendChild(b));
+  t.style.display = 'block';
+}
+function ocultarTarjeta() { $('#tarjeta').style.display = 'none'; }
+
+function alTocar(px, py) {
+  if (E.colocando) {
+    const [x, y] = aMundo(px, py);
+    const id = E.colocando;
+    E.pos.set(id, { x, y });
+    const info = E.info.get(id);
+    if (E.geo) { const g = E.geo.aGeo(x, y); info.lat = g.lat; info.lon = g.lon; }
+    E.colocando = null; lienzo.classList.remove('colocando'); $('#aviso').style.display = 'none';
+    E.sel = [id]; dibujar();
+    mostrarResultado('Agregar nodo', `OK: ${id} ubicado. Ahora conéctelo (opción 4).`);
+    abrirSeccion('conectar'); rellenar();
+    return;
+  }
+  const h = tocar(px, py);
+  if (!h) { ocultarTarjeta(); return; }
+  if (h.tipo === 'nodo') {
+    if (E.sel[E.sel.length - 1] !== h.id) { E.sel.push(h.id); if (E.sel.length > 2) E.sel.shift(); }
+    rellenar();
+    const n = E.info.get(h.id);
+    const luz = tieneLuzVista(h.id);
+    const zona = luz ? E.red.subestaciones[E.zona.get(h.id)] : null;
+    const otros = E.sel.length === 2 ? E.sel[0] : null;
+    const bs = [
+      boton('¿Tiene luz?', () => ejecutar('LUZ', h.id, '', ''), true),
+      boton('Ruta', () => ejecutar('RUTA', h.id, '', ''), true),
+    ];
+    if (otros && otros !== h.id) {
+      bs.push(boton(`Conectar con ${otros}`, () => { abrirSeccion('conectar'); rellenar(); conectarDesdeMenu(otros, h.id, ''); }));
+      bs.push(boton(`¿Misma zona que ${otros}?`, () => ejecutar('ZONA', otros, h.id, '')));
+    }
+    bs.push(boton('Limpiar selección', () => { E.sel = []; rellenar(); ocultarTarjeta(); dibujar(); }));
+    mostrarTarjeta(`${h.id} · ${n.tipo.toLowerCase()}`, luz ? `En el mapa: zona de ${zona}` : 'En el mapa: sin luz', bs);
+  } else if (h.tipo === 'tramo') {
+    E.sel = [h.t.a, h.t.b];
+    abrirSeccion('cortar'); rellenar();
+    mostrarTarjeta(`Tramo ${h.t.a} – ${h.t.b}`, `${Number(h.t.km).toFixed(3)} km · activo`, [
+      boton('✂ Cortar este tramo', () => { ejecutar('CORTAR', h.t.a, h.t.b, ''); ocultarTarjeta(); }, true),
+      boton('Cerrar', ocultarTarjeta),
+    ]);
+  } else {
+    E.sel = [h.t.a, h.t.b];
+    abrirSeccion('conectar'); rellenar(); $('#conKm').value = h.t.km;
+    mostrarTarjeta(`Tramo abierto ${h.t.a} – ${h.t.b}`, `${Number(h.t.km).toFixed(3)} km · desconectado`, [
+      boton('⚡ Conectar este tramo', () => conectarDesdeMenu(h.t.a, h.t.b, String(h.t.km)), true),
+      boton('Cerrar', ocultarTarjeta),
+    ]);
+  }
+  dibujar();
+}
+
+// ---------------------------------------------------------------------
+// Estado inferior, paneles y menú
+// ---------------------------------------------------------------------
+function pintarStats() {
+  if (!E.red) return;
+  const clientes = E.red.clientes.length;
+  const sinLuz = E.red.clientes.filter(id => !E.zona.has(id)).length;
+  const ms = E.ultimoMs !== undefined ? ` · última operación ${E.ultimoMs.toFixed(2)} ms` : '';
+  $('#stats').textContent = `${E.red.numeroNodos()} nodos · ${E.red.tramos().length} tramos activos · ${sinLuz}/${clientes} clientes sin luz${ms}`;
+}
+
+function alternarMenu() {
+  const m = $('#main');
+  m.classList.toggle('menuAbierto');
+  $('#btnMenu').setAttribute('aria-expanded', m.classList.contains('menuAbierto'));
+  setTimeout(() => { tamLienzo(); dibujar(); dibujarSplay(); }, 200);
+}
+
+function guardarPaneles() {
+  try { localStorage.setItem('redluz-v2-paneles', JSON.stringify($$('.panel').map(p => [p.id, p.classList.contains('colapsado')]))); } catch (e) { /* sin almacenamiento */ }
+}
+function restaurarMaximizado() { $$('.panel').forEach(p => p.classList.remove('oculto')); }
+function relayout() { setTimeout(() => { tamLienzo(); dibujar(); dibujarSplay(); }, 200); }
+
+// ---------------------------------------------------------------------
+// Eventos de la interfaz
+// ---------------------------------------------------------------------
+function conectarInterfaz() {
+  $('#selEscenario').onchange = (e) => cargarEscenario(DATOS.escenarios.find(s => s.id === e.target.value));
+  $('#btnReiniciar').onclick = () => cargarEscenario(E.esc);
+  $('#btnAjustar').onclick = ajustar;
+  $('#btnMenu').onclick = alternarMenu;
+  $('#chkKm').onchange = dibujar; $('#chkIds').onchange = dibujar;
+
+  $('#evSiguiente').onclick = siguienteEvento;
+  $('#evTodos').onclick = todosLosEventos;
+  $('#evReiniciar').onclick = () => cargarEscenario(E.esc);
+
+  $('#btnConectar').onclick = () => conectarDesdeMenu($('#conA').value.trim(), $('#conB').value.trim(), $('#conKm').value);
+  $('#btnCortar').onclick = () => ejecutar('CORTAR', $('#corA').value, $('#corB').value, '');
+  $('#btnLuz').onclick = () => ejecutar('LUZ', $('#luzId').value, '', '');
+  $('#btnRuta').onclick = () => ejecutar('RUTA', $('#luzId').value, '', '');
+  $('#btnZona').onclick = () => ejecutar('ZONA', $('#zonA').value, $('#zonB').value, '');
+  $('#btnAfectados').onclick = () => ejecutar('AFECTADOS', '', '', '');
+  $('#btnNodo').onclick = () => {
+    const id = $('#nodId').value.trim(), tipo = $('#nodTipo').value;
+    if (!id || /\s/.test(id)) return mostrarResultado('Agregar nodo', 'ERROR: dato inválido (id sin espacios)');
+    const r = operar(`agregarNodo(${id}, ${tipo})`, () => E.red.agregarNodo(id, tipo));
+    if (r !== 'OK') return mostrarResultado(`Agregar nodo ${id}`, textoResultado(r));
+    E.info.set(id, { id, tipo, lat: null, lon: null });
+    llenarDatalist(); recalcularZonas();
+    E.colocando = id; lienzo.classList.add('colocando');
+    const a = $('#aviso'); a.textContent = `Haga clic en el mapa para ubicar ${id}`; a.style.display = 'block';
+  };
+  $('#btnCargar').onclick = async () => {
+    const leer = (inp) => inp.files[0] ? inp.files[0].text() : Promise.resolve('');
+    const [nodos, tramos, eventos] = await Promise.all([leer($('#fNodos')), leer($('#fTramos')), leer($('#fEventos'))]);
+    if (!nodos) return mostrarResultado('Cargar CSV', 'ERROR: elija al menos el archivo de nodos');
+    let esc = DATOS.escenarios.find(s => s.id === 'propio');
+    if (!esc) { esc = { id: 'propio', nombre: 'Mis CSV' }; DATOS.escenarios.push(esc); llenarEscenarios(); }
+    Object.assign(esc, { nodos, tramos, eventos, descripcion: 'Archivos cargados desde su PC: ' + [$('#fNodos'), $('#fTramos'), $('#fEventos')].filter(i => i.files[0]).map(i => i.files[0].name).join(', ') });
+    cargarEscenario(esc);
+  };
+  // un solo bloque de operación abierto a la vez
+  $$('#menuCuerpo details').forEach(d => d.addEventListener('toggle', () => {
+    if (d.open && ['conectar', 'cortar', 'luz', 'zona', 'nodo', 'csv'].includes(d.dataset.sec)) {
+      $$('#menuCuerpo details').forEach(o => { if (o !== d && ['conectar', 'cortar', 'luz', 'zona', 'nodo', 'csv'].includes(o.dataset.sec)) o.open = false; });
+      rellenar(true);
+    }
+  }));
+
+  // reproductor
+  $('#pPrimero').onclick = () => { parar(); irAPaso(0); };
+  $('#pAnterior').onclick = () => { parar(); irAPaso(E.paso - 1); };
+  $('#pSiguiente').onclick = () => { parar(); irAPaso(E.paso + 1); };
+  $('#pUltimo').onclick = () => { parar(); irAPaso(E.pasos.length - 1); };
+  $('#pPlay').onclick = () => (E.reproduciendo ? parar() : reproducir());
+  $('#pasos').onclick = (e) => { const li = e.target.closest('li'); if (li && li.dataset.i) { parar(); irAPaso(Number(li.dataset.i)); } };
+  $$('.pestanas button').forEach(b => b.onclick = () => { mostrarArchivo(b.dataset.archivo); if (E.paso >= 0 && E.pasos[E.paso].archivo === b.dataset.archivo) irAPaso(E.paso); });
+
+  // paneles
+  $$('[data-colapsar]').forEach(b => b.onclick = () => { restaurarMaximizado(); $('#' + b.dataset.colapsar).classList.toggle('colapsado'); guardarPaneles(); relayout(); });
+  $$('[data-maximizar]').forEach(b => b.onclick = () => {
+    const id = b.dataset.maximizar;
+    const yaMax = $$('.panel').some(p => p.classList.contains('oculto'));
+    restaurarMaximizado();
+    if (!yaMax) $$('.panel').forEach(p => { if (p.id !== id) p.classList.add('oculto'); else p.classList.remove('colapsado'); });
+    relayout();
+  });
+  try {
+    const g = JSON.parse(localStorage.getItem('redluz-v2-paneles') || '[]');
+    g.forEach(([id, col]) => { const p = document.getElementById(id); if (p) p.classList.toggle('colapsado', col); });
+  } catch (e) { /* sin almacenamiento */ }
+
+  // cámara
+  let arrastre = null;
+  lienzo.addEventListener('pointerdown', (e) => { arrastre = { x: e.clientX, y: e.clientY, tx: E.cam.tx, ty: E.cam.ty, movio: false }; lienzo.setPointerCapture(e.pointerId); });
+  lienzo.addEventListener('pointermove', (e) => {
+    if (!arrastre) {
+      const r = lienzo.getBoundingClientRect();
+      lienzo.style.cursor = E.colocando ? 'crosshair' : (tocar(e.clientX - r.left, e.clientY - r.top) ? 'pointer' : '');
+      return;
+    }
+    const dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) { arrastre.movio = true; lienzo.classList.add('arrastrando'); }
+    if (arrastre.movio) { E.cam.tx = arrastre.tx + dx; E.cam.ty = arrastre.ty + dy; E.camManual = true; dibujar(); }
+  });
+  lienzo.addEventListener('pointerup', (e) => {
+    const r = lienzo.getBoundingClientRect();
+    if (arrastre && !arrastre.movio) alTocar(e.clientX - r.left, e.clientY - r.top);
+    arrastre = null; lienzo.classList.remove('arrastrando');
+  });
+  lienzo.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = lienzo.getBoundingClientRect();
+    zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  new ResizeObserver(() => { if (E.camManual) { tamLienzo(); dibujar(); } else ajustar(); }).observe($('#mapaCuerpo'));
+  new ResizeObserver(() => dibujarSplay()).observe($('#splayCaja'));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, select, textarea')) return;
+    if (e.key === '0') ajustar();
+    else if (e.key === '+' || e.key === '=') zoom(1.25);
+    else if (e.key === '-') zoom(0.8);
+    else if (e.key === 'ArrowRight') { parar(); irAPaso(E.paso + 1); }
+    else if (e.key === 'ArrowLeft') { parar(); irAPaso(E.paso - 1); }
+    else if (e.key === ' ') { e.preventDefault(); E.reproduciendo ? parar() : reproducir(); }
+    else if (e.key === 'e' || e.key === 'E') siguienteEvento();
+    else if (e.key === 'Escape') { restaurarMaximizado(); relayout(); ocultarTarjeta(); if (E.colocando) { E.colocando = null; lienzo.classList.remove('colocando'); $('#aviso').style.display = 'none'; } }
+  });
+}
+
+// ---------------------------------------------------------------------
+llenarEscenarios();
+conectarInterfaz();
+mostrarArchivo('RedElectrica');
+cargarEscenario(DATOS.escenarios[0]);
+
+</script>
+</body>
+</html>
